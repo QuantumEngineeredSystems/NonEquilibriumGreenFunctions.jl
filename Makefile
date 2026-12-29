@@ -40,7 +40,7 @@ format: ## Format sources, tests, examples, benchmarks, and docs with Runic
 	$(JULIA) --project=@runic -m Runic --inplace src/ test/ examples/ benchmarks/ docs/
 
 docs: ## Instantiate and build the documentation
-	$(JULIA) --project=docs -e 'using Pkg; Pkg.instantiate()'
+	$(JULIA) --project=docs -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
 	DOCUMENTER_LITERATE_WORKERS=$(DOCUMENTER_LITERATE_WORKERS) $(JULIA) --project=docs docs/make.jl
 
 servedocs: ## Serve documentation locally with LiveServer
@@ -48,7 +48,7 @@ servedocs: ## Serve documentation locally with LiveServer
 	$(JULIA) --project=docs -e 'using LiveServer; LiveServer.servedocs()'
 
 benchmark: ## Run benchmarks and compare against the previous saved run
-	$(JULIA) --project=benchmarks -e 'using Pkg; Pkg.instantiate()'
+	$(JULIA) --project=benchmarks -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
 	$(JULIA) --project=benchmarks --threads=2 --gcthreads=1 benchmarks/run.jl
 
 ttfx: ## Measure package load time and time-to-first-execution

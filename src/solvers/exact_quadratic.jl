@@ -92,6 +92,14 @@ function steady_state_greens(
     return FermionQuadraticGreens(operators, hamiltonian, leads_tuple, lead_couplings)
 end
 
+"""
+    self_energy(G::FermionQuadraticGreens, ω::Real) -> (; retarded, lesser)
+    self_energy(G::CaldeiraLeggettGreens, ω::Real) -> (; retarded, lesser, keldysh)
+    self_energy(P::FeshbachResolvent, ε::Number) -> Matrix{ComplexF64}
+
+Evaluate the self-energy of a solved Green's function `G` at real frequency `ω`, or the
+projected Feshbach–Schur self-energy `Σ^R(ε) = M(ε) - F_{PP}` of `P` at complex energy `ε`.
+"""
 function KC.self_energy(G::FermionQuadraticGreens, ω::Real)
     n = size(G.hamiltonian, 1)
     retarded_mat = zeros(ComplexF64, n, n)

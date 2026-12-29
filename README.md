@@ -2,7 +2,7 @@
 
 Expression-first non-equilibrium Green's functions and open-quantum-system solvers for Julia.
 
-`NonEquilibriumGreenFunctions.jl` builds directly on `SecondQuantizedAlgebra.jl` (re-exported) and `KeldyshContraction.jl`. Write a microscopic Hamiltonian or Lindbladian once, attach physical fermionic leads or colored bosonic baths, and compute Green's functions, spectra, currents, and susceptibilities across exact and approximate methods.
+`NonEquilibriumGreenFunctions.jl` builds directly on `SecondQuantizedAlgebra.jl` (re-exported) and `KeldyshContraction.jl`. Write a microscopic Hamiltonian or Lindbladian once, attach physical fermionic leads or colored bosonic baths, derive and close symbolic Zubarev Green's-function equations of motion, project non-Hermitian generators with `feshbach_resolvent`, and evaluate exact and approximate Green's functions verified by shared physical invariants.
 
 ## Architecture & Roadmap
 

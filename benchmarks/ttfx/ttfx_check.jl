@@ -22,4 +22,13 @@ let
     G_cl = steady_state_greens(ω0 * a' * a, bath, CaldeiraLeggettExact(); parameter = Dict(ω0 => 1.0))
     susceptibility(G_cl, 0.5)
     check_fdt(G_cl)
+
+    eqs = greens_equations(d, d', H, (left, right); order = 1)
+    G_eom = steady_state_greens(eqs; parameter = Dict(ε => 0.0))
+    retarded(G_eom, 0.0)
+
+    F_mat = ComplexF64[1.0 - 0.1im 0.2; 0.2 3.0 - 0.2im]
+    P = feshbach_resolvent(F_mat, [1])
+    value_and_derivative(P, 1.0)
+    poles(P)
 end

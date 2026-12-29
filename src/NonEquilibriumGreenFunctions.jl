@@ -16,6 +16,7 @@ import ExactScalars
 import Symbolics
 import EnumX
 import SpecialFunctions
+import Latexify
 
 using KeldyshContraction:
     self_energy,
@@ -24,7 +25,8 @@ using KeldyshContraction:
     check_kms,
     check_conservation,
     check_invariants
-using LinearAlgebra: Hermitian, I, eigmin, eigvals, norm, sylvester
+using LinearAlgebra:
+    Diagonal, Hermitian, I, eigen, eigmin, eigvals, issuccess, lu, norm, sylvester, tr
 using PrecompileTools: @compile_workload, @setup_workload
 using QuadGK: quadgk
 
@@ -112,6 +114,39 @@ export AbstractGreensMethod,
     check_conservation,
     check_invariants
 
+# Symbolic Zubarev Green's-function equations of motion
+export AbstractClosureMethod,
+    ExactClosure,
+    Hartree,
+    HubbardI,
+    DecouplingRule,
+    AbstractLesserClosure,
+    EquilibriumKMS,
+    NgAnsatz,
+    GreensEquation,
+    GreensEquations,
+    HierarchyReport,
+    EOMGreensSolution,
+    greens_equations,
+    close_equations,
+    hierarchy_report
+
+# Feshbach-Schur projection and nonlinear resolvent analysis
+export AbstractEliminationOrder,
+    ExactSchur,
+    ReplicaFirst,
+    SidebandFirst,
+    AbstractPoleMethod,
+    BranchNewton,
+    FeshbachResolvent,
+    CertifiedPoles,
+    feshbach_resolvent,
+    value_and_derivative,
+    poles,
+    certified_poles,
+    residue,
+    scattering_matrix
+
 public evaluate_numeric_coeff,
     extract_quadratic_fermion_hamiltonian,
     extract_harmonic_frequency,
@@ -126,6 +161,8 @@ include("solvers/extraction.jl")
 include("solvers/exact_quadratic.jl")
 include("solvers/caldeira_leggett.jl")
 include("solvers/nambu_keldysh.jl")
+include("symbolic/greens_eom.jl")
+include("symbolic/feshbach.jl")
 
 @setup_workload begin
     @compile_workload begin
@@ -135,6 +172,12 @@ include("solvers/nambu_keldysh.jl")
         G = steady_state_greens(0.1 * c' * c, lead, ExactQuadratic())
         retarded(G, 0.0)
         lesser(G, 0.0)
+        eqs = greens_equations(c, c', 0.1 * c' * c, lead)
+        G_eom = steady_state_greens(eqs)
+        retarded(G_eom, 0.0)
+        P = feshbach_resolvent(ComplexF64[0.1 0.2; 0.2 1.0], [1])
+        value_and_derivative(P, 0.0)
+        retarded(P, 0.0)
     end
 end
 

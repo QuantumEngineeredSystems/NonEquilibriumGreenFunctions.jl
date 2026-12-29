@@ -94,4 +94,48 @@ using NonEquilibriumGreenFunctions
     @test (@inferred check_fdt(G_cl)).passed
     @test (@inferred check_kms(G_cl)).passed
     @test (@inferred check_causality(G_nk)).passed
+
+    # Phase 2: Symbolic Zubarev EOM hierarchy and solver
+    eqs_eom = @inferred greens_equations(c, c', H_f, leadL; order = 1)
+    eqs_exact = @inferred close_equations(eqs_eom, ExactClosure())
+    eqs_hf = @inferred close_equations(eqs_eom, Hartree())
+    eqs_hi = @inferred close_equations(eqs_eom, HubbardI())
+    @test (@inferred hierarchy_report(eqs_exact)).is_closed
+    @test (@inferred hierarchy_report(eqs_hf)).is_closed
+    @test (@inferred hierarchy_report(eqs_hi)).is_closed
+    G_eom = @inferred steady_state_greens(eqs_exact)
+    @test (@inferred retarded(G_eom, 0.3)) isa ComplexF64
+    @test (@inferred advanced(G_eom, 0.3)) isa ComplexF64
+    @test (@inferred lesser(G_eom, 0.3)) isa ComplexF64
+    @test (@inferred greater(G_eom, 0.3)) isa ComplexF64
+    @test (@inferred keldysh(G_eom, 0.3)) isa ComplexF64
+    @test (@inferred spectral_function(G_eom, 0.3)) isa Float64
+    @test (@inferred check_causality(G_eom)).passed
+    @test (@inferred check_sum_rule(G_eom)).passed
+    G_eom_ng = @inferred steady_state_greens(eqs_exact; lesser = NgAnsatz())
+    @test (@inferred lesser(G_eom_ng, 0.3)) isa ComplexF64
+
+    # Phase 2: Generic FeshbachResolvent
+    F_fesh = ComplexF64[
+        0.2 - 0.1im 0.25 0.1;
+        0.25 4.0 - 0.3im 0.15;
+        0.1 0.15 6.0 - 0.4im
+    ]
+    P_ex = @inferred feshbach_resolvent(F_fesh, [1])
+    P_rep = @inferred feshbach_resolvent(F_fesh, [1]; elimination = ReplicaFirst(), mediator = [2])
+    P_sb = @inferred feshbach_resolvent(F_fesh, [1]; elimination = SidebandFirst(), mediator = [2])
+    for P in (P_ex, P_rep, P_sb)
+        @test (@inferred P(0.3)) isa Matrix{ComplexF64}
+        @test (@inferred value_and_derivative(P, 0.3)) isa
+            NamedTuple{(:value, :derivative), Tuple{Matrix{ComplexF64}, Matrix{ComplexF64}}}
+        @test (@inferred retarded(P, 0.3)) isa Matrix{ComplexF64}
+        @test (@inferred self_energy(P, 0.3)) isa Matrix{ComplexF64}
+    end
+    p_found = @inferred poles(P_ex)
+    @test p_found isa Vector{ComplexF64}
+    @test !isempty(p_found)
+    cert = @inferred certified_poles(P_ex, 0.2 - 0.1im, 1.0; n = 32)
+    @test cert isa CertifiedPoles
+    @test (@inferred residue(P_ex, p_found[1])) isa Matrix{ComplexF64}
+    @test (@inferred scattering_matrix(P_ex, 0.3, [0.2])) isa Matrix{ComplexF64}
 end

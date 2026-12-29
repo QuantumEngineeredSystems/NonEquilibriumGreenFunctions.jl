@@ -1,0 +1,53 @@
+# Symbolic equations of motion
+
+```@meta
+CurrentModule = NonEquilibriumGreenFunctions
+```
+
+The Zubarev equation-of-motion (EOM) engine derives frequency-domain retarded and advanced
+Green's-function hierarchies directly from symbolic `SecondQuantizedAlgebra` operators and
+typed [`FermionLead`](@ref) reservoirs:
+
+```math
+\omega \langle\!\langle A; B \rangle\!\rangle_\omega
+= \langle [A, B]_\eta \rangle + \langle\!\langle [A, H]_-; B \rangle\!\rangle_\omega,
+```
+
+where ``\eta = +1`` for fermionic anticommutators and ``\eta = -1`` for bosonic commutators.
+Linear lead couplings are eliminated analytically into retarded self-energies
+``\Sigma_\alpha^R(\omega)``.
+
+## Deriving and closing hierarchies
+
+Use [`greens_equations`](@ref) to expand the exact symbolic hierarchy to a chosen order,
+[`close_equations`](@ref) to close open higher-order correlators using a concrete
+[`AbstractClosureMethod`](@ref) ([`ExactClosure`](@ref), [`Hartree`](@ref),
+[`HubbardI`](@ref), or a custom [`DecouplingRule`](@ref)), and [`hierarchy_report`](@ref) to
+inspect tracked unknowns, self-energy insertions, and decoupled terms.
+
+```@docs
+greens_equations
+close_equations
+hierarchy_report
+GreensEquation
+GreensEquations
+HierarchyReport
+```
+
+## Closure policies and numeric evaluation
+
+Closed hierarchies can be lowered directly to an [`EOMGreensSolution`](@ref) via
+[`steady_state_greens`](@ref), combining the symbolic retarded matrix with a concrete
+[`AbstractLesserClosure`](@ref) ([`EquilibriumKMS`](@ref) or [`NgAnsatz`](@ref)).
+
+```@docs
+AbstractClosureMethod
+ExactClosure
+Hartree
+HubbardI
+DecouplingRule
+AbstractLesserClosure
+EquilibriumKMS
+NgAnsatz
+EOMGreensSolution
+```

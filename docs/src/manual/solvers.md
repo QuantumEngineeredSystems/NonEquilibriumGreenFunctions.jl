@@ -32,6 +32,7 @@ advanced
 lesser
 greater
 keldysh
+self_energy
 spectral_function
 susceptibility
 occupation

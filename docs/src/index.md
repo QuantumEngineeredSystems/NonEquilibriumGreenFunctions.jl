@@ -25,8 +25,8 @@ features:
     title: Unified physical reservoirs
     details: Wide-band, Lorentzian, Ohmic–Drude, underdamped, tabulated, and discrete baths and leads with exact FDT noise, pseudomodes, and Matsubara kernels.
   - icon: "G"
-    title: Exact anchors and invariants
-    details: Exact fermionic transport, Caldeira–Leggett oscillators, and quadratic Nambu–Keldysh systems verified by shared KeldyshContraction.jl invariant checks.
+    title: Exact anchors, EOM, and Feshbach projection
+    details: Exact fermionic transport, Caldeira–Leggett oscillators, quadratic Nambu–Keldysh systems, symbolic Zubarev EOM closures, and certified Feshbach–Schur resolvents verified by shared KeldyshContraction.jl invariants.
 ---
 ```
 

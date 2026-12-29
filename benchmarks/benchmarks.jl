@@ -31,4 +31,29 @@ let
     G_cl = steady_state_greens(ω0 * a' * a, bath, CaldeiraLeggettExact(); parameter = Dict(ω0 => 1.0))
     SUITE["solvers"]["caldeira_leggett_susceptibility"] = @benchmarkable susceptibility($G_cl, 0.7)
     SUITE["solvers"]["caldeira_leggett_covariance"] = @benchmarkable covariance($G_cl)
+
+    SUITE["symbolic"] = BenchmarkGroup()
+    h_up = FermionSpace(:up)
+    h_dn = FermionSpace(:dn)
+    d_up = FermionDestroy(h_up, :d_up)
+    d_dn = FermionDestroy(h_dn, :d_dn)
+    @variables U::Real
+    H_and = ε * (d_up' * d_up + d_dn' * d_dn) + U * d_up' * d_up * d_dn' * d_dn
+    lead_and = FermionLead(:lead, (d_up, d_dn), WideBand(0.4); temperature = 0.1, chemical_potential = 0.0)
+    eqs_hi = close_equations(greens_equations(d_up, d_up', H_and, lead_and; order = 2), HubbardI())
+    G_hi = steady_state_greens(eqs_hi; parameter = Dict(ε => -0.8, U => 2.0), averages = Dict(d_dn' * d_dn => 0.4))
+    SUITE["symbolic"]["hubbard_i_eom_derive_close"] = @benchmarkable close_equations(
+        greens_equations($d_up, $(d_up'), $H_and, $lead_and; order = 2), HubbardI()
+    )
+    SUITE["symbolic"]["hubbard_i_retarded"] = @benchmarkable retarded($G_hi, 0.0)
+
+    F_mat = ComplexF64[
+        1.0 - 0.125im  0.15           0.18  0.0
+        0.15           1.2 - 0.125im  0.0   0.16
+        0.18           0.0            3.5   0.35
+        0.0            0.16           0.35  4.0
+    ]
+    P_fb = feshbach_resolvent(F_mat, [1, 2]; elimination = ExactSchur())
+    SUITE["symbolic"]["feshbach_value_and_derivative"] = @benchmarkable value_and_derivative($P_fb, 1.1 + 0.05im)
+    SUITE["symbolic"]["feshbach_certified_poles"] = @benchmarkable certified_poles($P_fb, 1.1 - 0.1im, 0.6; n = 32)
 end

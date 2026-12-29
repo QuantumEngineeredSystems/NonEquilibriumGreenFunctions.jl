@@ -1,0 +1,141 @@
+"""
+    NonEquilibriumGreenFunctions
+
+Expression-first non-equilibrium Green's functions and open-quantum-system solvers built on
+`SecondQuantizedAlgebra` and `KeldyshContraction`.
+"""
+module NonEquilibriumGreenFunctions
+
+using Reexport: @reexport
+import SecondQuantizedAlgebra
+@reexport using SecondQuantizedAlgebra
+
+import SecondQuantizedAlgebra as SQA
+import KeldyshContraction as KC
+import ExactScalars
+import Symbolics
+import EnumX
+import SpecialFunctions
+
+using KeldyshContraction:
+    self_energy,
+    check_causality,
+    check_fdt,
+    check_kms,
+    check_conservation,
+    check_invariants
+using LinearAlgebra: Hermitian, I, eigmin, eigvals, norm, sylvester
+using PrecompileTools: @compile_workload, @setup_workload
+using QuadGK: quadgk
+
+# Fermionic operator algebra
+export FermionAlgebra,
+    FERMION_DESTROY,
+    FERMION_CREATE,
+    FermionAlgebras,
+    FermionSpace,
+    FermionDestroy,
+    FermionCreate,
+    is_fermion_destroy,
+    is_fermion_create
+
+# Spectral densities and thermal kernels
+export AbstractSpectralDensity,
+    WideBand,
+    LorentzianBand,
+    OhmicDrude,
+    UnderdampedMode,
+    TabulatedSpectrum,
+    DiscreteBath,
+    spectral_density,
+    damping_kernel,
+    hybridization_retarded,
+    pseudomodes,
+    fermi_distribution,
+    bose_distribution,
+    coth_half,
+    matsubara_kernel
+
+# Reservoir types and policies
+export AbstractBiasPolicy,
+    StaticBias,
+    StepBias,
+    HarmonicBias,
+    AbstractCouplingFrame,
+    FullCoupling,
+    CausalRWA,
+    WhiteNoiseMarkov,
+    AbstractReservoir,
+    FermionLead,
+    BosonBath,
+    reservoir_name,
+    coupling_operators,
+    coupling_operator,
+    spectrum,
+    temperature,
+    chemical_potential,
+    coupling_frame,
+    hybridization,
+    noise_spectrum
+
+# Green's-function types, methods, accessors, and invariants
+export AbstractGreensMethod,
+    AbstractGreensSolution,
+    AbstractDimensionPolicy,
+    ExactDimension,
+    TruncatedDimension,
+    ExactQuadratic,
+    CaldeiraLeggettExact,
+    NambuKeldysh,
+    FermionQuadraticGreens,
+    CaldeiraLeggettGreens,
+    NambuKeldyshGreens,
+    steady_state_greens,
+    retarded,
+    advanced,
+    lesser,
+    greater,
+    keldysh,
+    self_energy,
+    spectral_function,
+    susceptibility,
+    occupation,
+    particle_current,
+    energy_current,
+    transmission,
+    covariance,
+    growth_rate,
+    check_sum_rule,
+    check_causality,
+    check_fdt,
+    check_kms,
+    check_conservation,
+    check_invariants
+
+public evaluate_numeric_coeff,
+    extract_quadratic_fermion_hamiltonian,
+    extract_harmonic_frequency,
+    extract_nambu_lindbladian
+
+include("algebra/fermions.jl")
+include("reservoirs/spectra.jl")
+include("reservoirs/reservoirs.jl")
+include("greens/types.jl")
+include("greens/invariants.jl")
+include("solvers/extraction.jl")
+include("solvers/exact_quadratic.jl")
+include("solvers/caldeira_leggett.jl")
+include("solvers/nambu_keldysh.jl")
+
+@setup_workload begin
+    @compile_workload begin
+        h = FermionSpace(:dot)
+        c = FermionDestroy(h, :c)
+        lead = FermionLead(:L, c, WideBand(0.5); temperature = 0.2, chemical_potential = 0.0)
+        G = steady_state_greens(0.1 * c' * c, lead, ExactQuadratic())
+        retarded(G, 0.0)
+        lesser(G, 0.0)
+    end
+end
+
+end

@@ -1,0 +1,5 @@
+[deps]
+NonEquilibriumGreenFunctions = "d2d351c3-b926-46d4-ad82-4291e517ff0e"
+
+[sources]
+NonEquilibriumGreenFunctions = {path = ".."}

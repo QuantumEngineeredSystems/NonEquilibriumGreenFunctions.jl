@@ -25,7 +25,7 @@ SecondQuantizedAlgebra = {rev = "feat/lib-exact-coefficients", url = "https://gi
 
 [compat]
 ExactScalars = "0.1"
-GraphCombinations = "0.8"
+GraphCombinations = "0.8, 0.9"
 KeldyshContraction = "0.1"
 Latexify = "0.16, 0.17"
 LinearAlgebra = "1"

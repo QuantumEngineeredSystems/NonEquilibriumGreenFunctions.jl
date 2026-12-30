@@ -117,14 +117,18 @@ struct FermionQuadraticGreens{O <: SQA.Op, L <: Tuple} <: AbstractGreensSolution
 end
 
 """
+    CaldeiraLeggettGreens(operator, omega0, mass, coupling_scale, bath) <: AbstractGreensSolution
     CaldeiraLeggettGreens(operator, omega0, bath) <: AbstractGreensSolution
 
 Exact steady-state Green's-function solution for a single harmonic mode of bare
-frequency `omega0` coupled to a thermal [`BosonBath`](@ref).
+frequency `omega0`, effective mass `mass`, and linear coupling scale `coupling_scale`
+coupled to a thermal [`BosonBath`](@ref).
 
 # Fields
-- `operator::O`: bosonic annihilation operator of the harmonic oscillator.
+- `operator::O`: system coupling operator of the harmonic oscillator.
 - `omega0::Float64`: bare harmonic oscillator frequency.
+- `mass::Float64`: effective oscillator mass (defaults to `1.0` for canonical Fock coordinates).
+- `coupling_scale::Float64`: dimensionless linear coupling factor multiplying the canonical coordinate.
 - `bath::B`: coupled [`BosonBath`](@ref) reservoir.
 
 See also [`CaldeiraLeggettExact`](@ref), [`steady_state_greens`](@ref).
@@ -132,7 +136,13 @@ See also [`CaldeiraLeggettExact`](@ref), [`steady_state_greens`](@ref).
 struct CaldeiraLeggettGreens{O, B <: BosonBath} <: AbstractGreensSolution
     operator::O
     omega0::Float64
+    mass::Float64
+    coupling_scale::Float64
     bath::B
+end
+
+function CaldeiraLeggettGreens(operator::O, omega0::Float64, bath::B) where {O, B <: BosonBath}
+    return CaldeiraLeggettGreens{O, B}(operator, omega0, 1.0, 1.0, bath)
 end
 
 """
@@ -306,7 +316,7 @@ Verify the spectral sum rule of `G` by numerical quadrature:
 - For [`FermionQuadraticGreens`](@ref): checks
   ``\\int_{-\\infty}^{\\infty} \\frac{d\\omega}{2\\pi} A(\\omega) = I``.
 - For [`CaldeiraLeggettGreens`](@ref): checks the f-sum rule
-  ``\\frac{2}{\\pi} \\int_{0}^{\\infty} \\omega \\operatorname{Im} \\chi(\\omega) \\, d\\omega = 1``.
+  ``\\frac{2 m}{\\pi} \\int_{0}^{\\infty} \\omega \\operatorname{Im} \\chi(\\omega) \\, d\\omega = 1``.
 
 See also [`spectral_function`](@ref), [`susceptibility`](@ref), [`check_invariants`](@ref).
 """
@@ -334,6 +344,9 @@ keldysh(G::AbstractGreensSolution, ω::Real) = same_shape_add(greater(G, ω), le
 function spectral_function(G::AbstractGreensSolution, ω::Real)
     return im * subtract_adjoint(retarded(G, ω))
 end
+
+# KeldyshContraction.AbstractSpectralModel interface
+KC.evaluate(G::AbstractGreensSolution, ω::Real) = spectral_function(G, ω)
 
 # Vector-frequency convenience methods
 retarded(G::AbstractGreensSolution, ωs::AbstractVector{<:Real}) = [retarded(G, ω) for ω in ωs]

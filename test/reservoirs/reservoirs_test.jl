@@ -148,6 +148,39 @@ using NonEquilibriumGreenFunctions
             @test -2 * imag(sigma_db) ≈ spectral_density(db, ω; broadening = 0.05)
             @test real(damping_kernel(db, ω; broadening = 0.05)) > 0.0
         end
+
+        # Regression: damping_kernel(::TabulatedSpectrum, 0.0) must be finite with zero imag part
+        od = OhmicDrude(0.4, 5.0)
+        pos_grid = collect(range(0.0, 30.0; length = 301))
+        tab_od = TabulatedSpectrum(pos_grid, [spectral_density(od, w) for w in pos_grid])
+        dk0 = damping_kernel(tab_od, 0.0)
+        @test isfinite(dk0)
+        @test imag(dk0) == 0.0
+        @test real(dk0) ≈ 0.4 rtol = 1.0e-2
+
+        # Susceptibility at ω = 0.0 with TabulatedSpectrum bath must be finite
+        hp = PhaseSpace(:tab_osc)
+        x_tab = Position(hp, :x)
+        p_tab = Momentum(hp, :p)
+        G_tab = steady_state_greens(
+            0.5 * p_tab^2 + 0.5 * 1.5^2 * x_tab^2,
+            BosonBath(x_tab, tab_od; temperature = 0.5),
+            CaldeiraLeggettExact(),
+        )
+        @test isfinite(susceptibility(G_tab, 0.0))
+        @test susceptibility(G_tab, 0.0) ≈ ComplexF64(inv(1.5^2), 0.0)
+        @test isfinite(keldysh(G_tab, 0.0))
+
+        # Grid straddling zero without explicit 0.0 node (zero at 0)
+        tab_straddle = TabulatedSpectrum([-1.0, -0.5, 0.5, 1.0, 2.0], [0.0, 0.0, 0.0, 0.3, 0.0])
+        dk_straddle = damping_kernel(tab_straddle, 0.0)
+        @test isfinite(dk_straddle)
+        @test dk_straddle == ComplexF64(0.0, 0.0)
+        @test isfinite(damping_kernel(tab_straddle, 0.7))
+
+        # Nonzero J(0) must throw ArgumentError for damping_kernel
+        tab_j0_nonzero = TabulatedSpectrum([0.0, 1.0, 2.0], [0.5, 0.5, 0.0])
+        @test_throws ArgumentError damping_kernel(tab_j0_nonzero, 0.5)
     end
 end
 
@@ -230,6 +263,7 @@ end
         lead_step = FermionLead(:quenched, :c1, spec; temperature = 0.2, chemical_potential = step)
         @test_throws ArgumentError hybridization(lead_step, 0.0)
         @test_throws ArgumentError FermionLead(:bad, (), spec; temperature = 0.2)
+        @test_throws ArgumentError FermionLead(:bad, (:c1, :c1), spec; temperature = 0.2)
         @test_throws ArgumentError FermionLead(:bad, :c1, spec; temperature = -0.1)
     end
 

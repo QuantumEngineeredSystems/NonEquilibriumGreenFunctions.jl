@@ -22,7 +22,12 @@ function steady_state_greens(
 end
 
 function retarded(G::NambuKeldyshGreens, ω::Real)::Matrix{ComplexF64}
-    return inv(ComplexF64(ω) * I - G.drift)
+    n = length(G.operators)
+    gr = inv(ComplexF64(ω) * I - G.drift)
+    @inbounds for j in (n + 1):(2 * n), i in 1:(2 * n)
+        gr[i, j] = -gr[i, j]
+    end
+    return gr
 end
 
 function advanced(G::NambuKeldyshGreens, ω::Real)::Matrix{ComplexF64}
@@ -32,6 +37,17 @@ end
 function spectral_function(G::NambuKeldyshGreens, ω::Real)::Matrix{ComplexF64}
     gr = retarded(G, ω)
     return im .* (gr .- Matrix(adjoint(gr)))
+end
+
+function nambu_retarded_self_energy(G::NambuKeldyshGreens)::Matrix{ComplexF64}
+    n = length(G.operators)
+    sigma_r = zeros(ComplexF64, 2 * n, 2 * n)
+    @inbounds for i in 1:n
+        half_rate = 0.5 * G.damping[i]
+        sigma_r[i, i] = ComplexF64(0.0, -half_rate)
+        sigma_r[n + i, n + i] = ComplexF64(0.0, half_rate)
+    end
+    return sigma_r
 end
 
 function nambu_keldysh_self_energy(G::NambuKeldyshGreens)::Matrix{ComplexF64}
@@ -44,6 +60,10 @@ function nambu_keldysh_self_energy(G::NambuKeldyshGreens)::Matrix{ComplexF64}
         sigma_k[n + i, n + i] = val
     end
     return sigma_k
+end
+
+function KC.self_energy(G::NambuKeldyshGreens, ::Real)
+    return (; retarded = nambu_retarded_self_energy(G), keldysh = nambu_keldysh_self_energy(G))
 end
 
 function keldysh(G::NambuKeldyshGreens, ω::Real)::Matrix{ComplexF64}

@@ -346,28 +346,77 @@ function damping_kernel(spec::UnderdampedMode, ω::Number)
     return (2.0 * (g * g) * (k - im * z)) / ((w0 * w0) * (w0 * w0 - z * z - im * k * z))
 end
 
-function damping_kernel(spec::TabulatedSpectrum, ω::Real)
-    w = Float64(ω)
+function tabulated_positive_damping_grid(spec::TabulatedSpectrum)
     freqs = spec.frequencies
     vals = spec.values
+    n = length(freqs)
+    Float64(freqs[n]) <= 0.0 && return (Float64[], Float64[])
+
     pos_freqs = Float64[]
     pos_gamma = Float64[]
-    n = length(freqs)
-    @inbounds for i in 1:n
-        f = Float64(freqs[i])
-        if f > 0.0
+    if Float64(freqs[1]) <= 0.0
+        j0 = spectral_density(spec, 0.0)
+        iszero(j0) || throw(
+            ArgumentError(
+                "damping_kernel requires J(0) == 0 for TabulatedSpectrum, got J(0) = $j0",
+            ),
+        )
+        i_pos = searchsortedfirst(freqs, 0.0)
+        if i_pos <= n && Float64(freqs[i_pos]) == 0.0
+            i_pos += 1
+        end
+        i_pos <= n || return (pos_freqs, pos_gamma)
+        slope = Float64(vals[i_pos]) / Float64(freqs[i_pos])
+        push!(pos_freqs, 0.0)
+        push!(pos_gamma, slope)
+        @inbounds for i in i_pos:n
+            f = Float64(freqs[i])
             push!(pos_freqs, f)
             push!(pos_gamma, Float64(vals[i]) / f)
-        elseif f == 0.0 && i < n
-            push!(pos_freqs, 0.0)
-            if iszero(vals[i])
-                slope = (Float64(vals[i + 1]) - Float64(vals[i])) / (Float64(freqs[i + 1]) - f)
-                push!(pos_gamma, slope)
-            else
-                push!(pos_gamma, Inf)
-            end
+        end
+    else
+        @inbounds for i in 1:n
+            f = Float64(freqs[i])
+            push!(pos_freqs, f)
+            push!(pos_gamma, Float64(vals[i]) / f)
         end
     end
+    return (pos_freqs, pos_gamma)
+end
+
+function tabulated_odd_hilbert_integral(
+        freqs::AbstractVector{Float64},
+        vals::AbstractVector{Float64},
+        w::Float64,
+    )::Float64
+    iszero(w) && return 0.0
+    n = length(freqs)
+    f1 = vals[1]
+    fn = vals[n]
+    x1 = freqs[1]
+    xn = freqs[n]
+    acc = 0.0
+    if !iszero(f1) && x1 > 0.0
+        acc += f1 * (log(abs(w - x1)) - log(abs(w + x1)))
+    end
+    if !iszero(fn)
+        acc -= fn * (log(abs(w - xn)) - log(abs(w + xn)))
+    end
+    @inbounds for k in 1:(n - 1)
+        xk = freqs[k]
+        xk1 = freqs[k + 1]
+        mk = (vals[k + 1] - vals[k]) / (xk1 - xk)
+        acc += mk * (
+            (xlogabsx(w - xk) - xlogabsx(w - xk1)) -
+                (xlogabsx(-w - xk) - xlogabsx(-w - xk1))
+        )
+    end
+    return acc
+end
+
+function damping_kernel(spec::TabulatedSpectrum, ω::Real)
+    w = Float64(ω)
+    pos_freqs, pos_gamma = tabulated_positive_damping_grid(spec)
     length(pos_freqs) >= 2 || return ComplexF64(0.0, 0.0)
     absw = abs(w)
     re_part = if iszero(absw)
@@ -375,10 +424,7 @@ function damping_kernel(spec::TabulatedSpectrum, ω::Real)
     else
         spectral_density(spec, absw) / absw
     end
-    im_part = (
-        tabulated_hilbert_integral(pos_freqs, pos_gamma, w) -
-            tabulated_hilbert_integral(pos_freqs, pos_gamma, -w)
-    ) / π
+    im_part = tabulated_odd_hilbert_integral(pos_freqs, pos_gamma, w) / π
     return ComplexF64(re_part, im_part)
 end
 

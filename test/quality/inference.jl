@@ -81,6 +81,8 @@ using NonEquilibriumGreenFunctions
     @test (@inferred retarded(G_nk, 0.5)) isa Matrix{ComplexF64}
     @test (@inferred lesser(G_nk, 0.5)) isa Matrix{ComplexF64}
     @test (@inferred keldysh(G_nk, 0.5)) isa Matrix{ComplexF64}
+    @test (@inferred self_energy(G_nk, 0.5)) isa
+        NamedTuple{(:retarded, :keldysh), Tuple{Matrix{ComplexF64}, Matrix{ComplexF64}}}
     @test (@inferred covariance(G_nk)) isa Matrix{ComplexF64}
     @test (@inferred growth_rate(G_nk)) isa Float64
     @test (@inferred occupation(G_nk)) isa Vector{Float64}

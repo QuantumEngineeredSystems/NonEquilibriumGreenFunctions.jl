@@ -183,5 +183,32 @@ using NonEquilibriumGreenFunctions
         @variables ε_unbound
         H_sym = ε_unbound * d_up' * d_up + 0.1 * d_dn' * d_dn
         @test_throws ArgumentError steady_state_greens(H_sym, lead, ExactQuadratic())
+
+        # Duplicate coupling operators on a single FermionLead must be rejected
+        @test_throws ArgumentError FermionLead(
+            :dup, (d_up, d_up), WideBand(0.5); temperature = 0.2, chemical_potential = 0.0
+        )
+    end
+
+    @testset "TabulatedSpectrum leads and off-diagonal multi-orbital sum rule" begin
+        h = FermionSpace(:a) ⊗ FermionSpace(:b)
+        c1 = FermionDestroy(h, :c1, 1)
+        c2 = FermionDestroy(h, :c2, 2)
+
+        # Strongly hybridized dimer whose eigenvalues (±3.0) lie far from diagonal entries (0.0)
+        H_dimer = 3.0 * (c1' * c2 + c2' * c1)
+        freqs = collect(range(-6.0, 6.0; length = 241))
+        vals = [max(0.0, 0.6 * (1.0 - (w / 6.0)^2)) for w in freqs]
+        tab = TabulatedSpectrum(freqs, vals)
+        lead_L = FermionLead(:L, c1, tab; temperature = 0.3, chemical_potential = 0.4)
+        lead_R = FermionLead(:R, c2, tab; temperature = 0.3, chemical_potential = -0.4)
+        G_tab = steady_state_greens(H_dimer, (lead_L, lead_R), ExactQuadratic())
+
+        @test Bool(check_causality(G_tab))
+        @test Bool(check_sum_rule(G_tab; atol = 1.0e-3))
+        @test particle_current(G_tab, lead_L) + particle_current(G_tab, lead_R) ≈ 0.0 atol = 1.0e-8
+        rho = occupation(G_tab)
+        @test 0.0 < real(rho[1, 1]) < 1.0
+        @test 0.0 < real(rho[2, 2]) < 1.0
     end
 end

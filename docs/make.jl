@@ -36,12 +36,6 @@ links = InterLinks(
     "Julia" => "https://docs.julialang.org/en/v1/",
 )
 
-cp(
-    normpath(@__FILE__, "../../Changelog.md"),
-    normpath(@__FILE__, "../src/changelog.md");
-    force = true,
-)
-
 makedocs(;
     sitename = "NonEquilibriumGreenFunctions.jl",
     authors = "Orjan Ameye, Oded Zilberberg, and contributors",

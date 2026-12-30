@@ -15,7 +15,6 @@ on:
       - 'ext/**'
       - 'docs/**'
       - 'examples/**'
-      - 'Changelog.md'
       - 'Project.toml'
     types:
       - opened

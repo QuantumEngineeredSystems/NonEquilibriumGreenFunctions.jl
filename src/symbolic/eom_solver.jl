@@ -276,32 +276,94 @@ function require_diagonal_eom(G::EOMGreensSolution, fn_name::AbstractString)::No
     return nothing
 end
 
-function lead_retarded_hybridization(
-        leads::Tuple,
-        idx::Int,
-        ω::Real,
-        is_hole::Bool,
+@inline function lead_retarded_hybridization(
+        ::Tuple{},
+        ::Int,
+        ::Real,
+        ::Bool,
+        ::Int = 1,
     )::ComplexF64
-    lead = leads[idx]
-    if is_hole
-        return -conj(hybridization(lead, -ω).retarded)
-    end
-    return hybridization(lead, ω).retarded
+    throw(BoundsError((), 1))
 end
 
-function lead_lesser_hybridization(
+@inline function lead_retarded_hybridization(
         leads::Tuple,
-        idx::Int,
+        target_idx::Int,
         ω::Real,
         is_hole::Bool,
+        cur_idx::Int = 1,
     )::ComplexF64
-    lead = leads[idx]
-    if is_hole
-        hyb_neg = hybridization(lead, -ω)
-        gamma_neg = -2.0 * imag(hyb_neg.retarded)
-        return ComplexF64(0.0, gamma_neg) - hyb_neg.lesser
+    if cur_idx == target_idx
+        lead = first(leads)
+        if is_hole
+            return -conj(hybridization(lead, -ω).retarded)
+        end
+        return hybridization(lead, ω).retarded
     end
-    return hybridization(lead, ω).lesser
+    return lead_retarded_hybridization(Base.tail(leads), target_idx, ω, is_hole, cur_idx + 1)
+end
+
+@inline function lead_lesser_hybridization(
+        ::Tuple{},
+        ::Int,
+        ::Real,
+        ::Bool,
+        ::Int = 1,
+    )::ComplexF64
+    throw(BoundsError((), 1))
+end
+
+@inline function lead_lesser_hybridization(
+        leads::Tuple,
+        target_idx::Int,
+        ω::Real,
+        is_hole::Bool,
+        cur_idx::Int = 1,
+    )::ComplexF64
+    if cur_idx == target_idx
+        lead = first(leads)
+        if is_hole
+            hyb_neg = hybridization(lead, -ω)
+            gamma_neg = -2.0 * imag(hyb_neg.retarded)
+            return ComplexF64(0.0, gamma_neg) - hyb_neg.lesser
+        end
+        return hybridization(lead, ω).lesser
+    end
+    return lead_lesser_hybridization(Base.tail(leads), target_idx, ω, is_hole, cur_idx + 1)
+end
+
+@inline function lead_retarded_and_lesser_hybridization(
+        ::Tuple{},
+        ::Int,
+        ::Real,
+        ::Bool,
+        ::Int = 1,
+    )::Tuple{ComplexF64, ComplexF64}
+    throw(BoundsError((), 1))
+end
+
+@inline function lead_retarded_and_lesser_hybridization(
+        leads::Tuple,
+        target_idx::Int,
+        ω::Real,
+        is_hole::Bool,
+        cur_idx::Int = 1,
+    )::Tuple{ComplexF64, ComplexF64}
+    if cur_idx == target_idx
+        lead = first(leads)
+        if is_hole
+            hyb_neg = hybridization(lead, -ω)
+            sigma_r = -conj(hyb_neg.retarded)
+            gamma_neg = -2.0 * imag(hyb_neg.retarded)
+            sigma_l = ComplexF64(0.0, gamma_neg) - hyb_neg.lesser
+            return (sigma_r, sigma_l)
+        end
+        hyb = hybridization(lead, ω)
+        return (hyb.retarded, hyb.lesser)
+    end
+    return lead_retarded_and_lesser_hybridization(
+        Base.tail(leads), target_idx, ω, is_hole, cur_idx + 1
+    )
 end
 
 function retarded(G::EOMGreensSolution, ω::Real)::ComplexF64
@@ -339,20 +401,32 @@ end
 
 function lesser(G::EOMGreensSolution{L, EquilibriumKMS}, ω::Real)::ComplexF64 where {L <: Tuple}
     require_diagonal_eom(G, "lesser")
-    eq = equilibrium_state(G.leads)
-    eq.is_equilibrium || throw(
-        ArgumentError("EquilibriumKMS lesser Green's function requires equilibrated leads: $(eq.reason)"),
-    )
+    is_eq, temp_eq, mu_eq = fast_equilibrium_params(G.leads)
+    if !is_eq
+        eq = equilibrium_state(G.leads)
+        throw(
+            ArgumentError("EquilibriumKMS lesser Green's function requires equilibrated leads: $(eq.reason)"),
+        )
+    end
     gr = retarded(G, ω)
     im_gr = imag(gr)
     if G.statistics == 1
-        mu_eff = G.root_is_hole ? -eq.chemical_potential : eq.chemical_potential
-        f_val = fermi_distribution(ω, mu_eff, eq.temperature)
+        mu_eff = G.root_is_hole ? -mu_eq : mu_eq
+        f_val = fermi_distribution(ω, mu_eff, temp_eq)
         return ComplexF64(0.0, -2.0 * f_val * im_gr)
     end
     iszero(im_gr) && return ComplexF64(0.0, 0.0)
-    n_bose = bose_distribution(ω, eq.temperature)
+    n_bose = bose_distribution(ω, temp_eq)
     return ComplexF64(0.0, 2.0 * n_bose * im_gr)
+end
+
+function has_any_self_energy_coupling(
+        self_energy_map::Vector{Vector{SelfEnergyEntry}}
+    )::Bool
+    @inbounds for row in self_energy_map
+        !isempty(row) && return true
+    end
+    return false
 end
 
 function eom_has_proportional_single_orbital_leads(G::EOMGreensSolution)::Bool
@@ -360,9 +434,12 @@ function eom_has_proportional_single_orbital_leads(G::EOMGreensSolution)::Bool
     n >= 1 || return false
     ref_entries = G.self_energy_map[1]
     isempty(ref_entries) && return false
+    @inbounds for entry in ref_entries
+        entry.col == 1 || return false
+    end
+    n == 1 && return true
     ref_set = Set{Tuple{Int, Bool}}()
     for entry in ref_entries
-        entry.col == 1 || return false
         push!(ref_set, (entry.lead_index, entry.is_hole))
     end
     for row in 2:n
@@ -386,8 +463,11 @@ function eom_exact_single_particle_lesser(G::EOMGreensSolution, ω::Real)::Compl
         sigma_l = ComplexF64(0.0, 0.0)
         @inbounds for entry in G.self_energy_map[1]
             if entry.col == 1
-                denom -= lead_retarded_hybridization(G.leads, entry.lead_index, ω, entry.is_hole)
-                sigma_l += lead_lesser_hybridization(G.leads, entry.lead_index, ω, entry.is_hole)
+                sr, sl = lead_retarded_and_lesser_hybridization(
+                    G.leads, entry.lead_index, ω, entry.is_hole
+                )
+                denom -= sr
+                sigma_l += sl
             end
         end
         return ComplexF64(scale * abs2(inv(denom)) * sigma_l)
@@ -421,8 +501,7 @@ function lesser(G::EOMGreensSolution{L, NgAnsatz}, ω::Real)::ComplexF64 where {
         ArgumentError("NgAnsatz lesser closure requires at least one attached lead"),
     )
     if G.is_exact_single_particle
-        has_any_coupling = any(!isempty, G.self_energy_map)
-        has_any_coupling || throw(
+        has_any_self_energy_coupling(G.self_energy_map) || throw(
             ArgumentError("NgAnsatz lesser closure requires at least one lead coupled to the tracked hierarchy"),
         )
         return eom_exact_single_particle_lesser(G, ω)
@@ -435,8 +514,11 @@ function lesser(G::EOMGreensSolution{L, NgAnsatz}, ω::Real)::ComplexF64 where {
     sigma_r = ComplexF64(0.0, 0.0)
     sigma_l = ComplexF64(0.0, 0.0)
     @inbounds for entry in G.self_energy_map[1]
-        sigma_r += lead_retarded_hybridization(G.leads, entry.lead_index, ω, entry.is_hole)
-        sigma_l += lead_lesser_hybridization(G.leads, entry.lead_index, ω, entry.is_hole)
+        sr, sl = lead_retarded_and_lesser_hybridization(
+            G.leads, entry.lead_index, ω, entry.is_hole
+        )
+        sigma_r += sr
+        sigma_l += sl
     end
     gamma_tot = -2.0 * imag(sigma_r)
     gamma_tot > 0.0 || return ComplexF64(0.0, 0.0)

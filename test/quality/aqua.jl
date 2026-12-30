@@ -7,6 +7,7 @@ using NonEquilibriumGreenFunctions, Aqua, Test
         piracies = true,
         persistent_tasks = false,
     )
+    Aqua.test_ambiguities([NonEquilibriumGreenFunctions]; broken = false)
 end
 
 @testset "Every public name is documented" begin

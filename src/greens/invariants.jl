@@ -8,7 +8,39 @@ end
 
 static_bias_value(bias::StaticBias) = Float64(chemical_potential(bias))
 
+@inline function check_leads_equilibrium_tuple(
+        ::Tuple{}, ::Float64, ::Float64
+    )::Bool
+    return true
+end
+
+@inline function check_leads_equilibrium_tuple(
+        leads::Tuple, temp_ref::Float64, mu_ref::Float64
+    )::Bool
+    lead = first(leads)
+    temp_k = Float64(temperature(lead))
+    isapprox(temp_k, temp_ref; atol = 1.0e-12, rtol = 1.0e-12) || return false
+    bias_k = chemical_potential(lead)
+    bias_k isa StaticBias || return false
+    mu_k = static_bias_value(bias_k)
+    isapprox(mu_k, mu_ref; atol = 1.0e-12, rtol = 1.0e-12) || return false
+    return check_leads_equilibrium_tuple(Base.tail(leads), temp_ref, mu_ref)
+end
+
+@inline function fast_equilibrium_params(leads::Tuple)::Tuple{Bool, Float64, Float64}
+    isempty(leads) && return (false, 0.0, 0.0)
+    first_lead = first(leads)
+    temp_ref = Float64(temperature(first_lead))
+    first_bias = chemical_potential(first_lead)
+    first_bias isa StaticBias || return (false, temp_ref, 0.0)
+    mu_ref = static_bias_value(first_bias)
+    ok = check_leads_equilibrium_tuple(Base.tail(leads), temp_ref, mu_ref)
+    return (ok, temp_ref, mu_ref)
+end
+
 function equilibrium_state(leads::Tuple)::EquilibriumState
+    is_eq, temp_eq, mu_eq = fast_equilibrium_params(leads)
+    is_eq && return EquilibriumState(true, temp_eq, mu_eq, 0.0, "equilibrium")
     isempty(leads) && return EquilibriumState(false, 0.0, 0.0, Inf, "no leads attached")
     first_lead = first(leads)
     temp_ref = Float64(temperature(first_lead))

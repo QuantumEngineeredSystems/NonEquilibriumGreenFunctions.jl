@@ -1,5 +1,5 @@
 """
-    steady_state_greens(H, bath::BosonBath, ::CaldeiraLeggettExact; parameter = Dict{Any, Any}(), dims = ExactDimension()) -> CaldeiraLeggettGreens
+    steady_state_greens(H, bath::BosonBath, ::CaldeiraLeggettExact; parameter = Dict{Any, Any}()) -> CaldeiraLeggettGreens
 
 Solve the exact steady-state Caldeira-Leggett Green's functions of a single harmonic
 oscillator `H` coupled linearly to a thermal [`BosonBath`](@ref).
@@ -9,7 +9,6 @@ function steady_state_greens(
         bath::BosonBath,
         ::CaldeiraLeggettExact;
         parameter = Dict{Any, Any}(),
-        dims::AbstractDimensionPolicy = ExactDimension(),
     )
     op = coupling_operator(bath)
     params = extract_caldeira_leggett_parameters(H, op, coupling_frame(bath), parameter)

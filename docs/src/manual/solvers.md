@@ -12,9 +12,6 @@ attached reservoirs, and a concrete [`AbstractGreensMethod`](@ref).
 ```@docs
 AbstractGreensMethod
 AbstractGreensSolution
-AbstractDimensionPolicy
-ExactDimension
-TruncatedDimension
 ExactQuadratic
 CaldeiraLeggettExact
 NambuKeldysh

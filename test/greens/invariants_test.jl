@@ -7,13 +7,6 @@ const KCReport = NonEquilibriumGreenFunctions.KC.InvariantReport
 
 @testset "Green's types and invariants" begin
     @testset "Policy and method types" begin
-        @test ExactDimension() isa AbstractDimensionPolicy
-        @test TruncatedDimension(8) isa AbstractDimensionPolicy
-        @test TruncatedDimension((4, 6)) == TruncatedDimension(4, 6)
-        @test TruncatedDimension(4, 6).dims == (4, 6)
-        @test_throws ArgumentError TruncatedDimension(0)
-        @test_throws ArgumentError TruncatedDimension(4, -1)
-
         @test ExactQuadratic() isa AbstractGreensMethod
         @test CaldeiraLeggettExact() isa AbstractGreensMethod
         @test NambuKeldysh() isa AbstractGreensMethod

@@ -38,6 +38,3 @@ julia = "1.13"
 
 [extras]
 GraphCombinations = "d653b97f-30d3-4d96-b482-58626fc91258"
-
-[preferences.NonEquilibriumGreenFunctions]
-precompile_workload = false

@@ -24,47 +24,6 @@ evaluation are provided by default on this supertype.
 abstract type AbstractGreensSolution <: KC.AbstractSpectralModel end
 
 """
-    AbstractDimensionPolicy
-
-Abstract supertype for Hilbert-space truncation policies used when lowering symbolic
-operators to finite matrices.
-
-See also [`ExactDimension`](@ref), [`TruncatedDimension`](@ref).
-"""
-abstract type AbstractDimensionPolicy end
-
-"""
-    ExactDimension() <: AbstractDimensionPolicy
-
-Dimension policy requesting exact finite-dimensional spaces without truncation.
-
-See also [`TruncatedDimension`](@ref).
-"""
-struct ExactDimension <: AbstractDimensionPolicy end
-
-"""
-    TruncatedDimension(dims::NTuple{N, Int}) <: AbstractDimensionPolicy
-    TruncatedDimension(dims::Int...)
-
-Dimension policy truncating local Hilbert spaces to the positive dimensions `dims`.
-
-See also [`ExactDimension`](@ref).
-"""
-struct TruncatedDimension{N} <: AbstractDimensionPolicy
-    dims::NTuple{N, Int}
-
-    function TruncatedDimension{N}(dims::NTuple{N, Int}) where {N}
-        all(d -> d > 0, dims) || throw(
-            ArgumentError("truncated dimensions must be strictly positive, got $dims")
-        )
-        return new{N}(dims)
-    end
-end
-
-TruncatedDimension(dims::NTuple{N, Int}) where {N} = TruncatedDimension{N}(dims)
-TruncatedDimension(dims::Vararg{Int, N}) where {N} = TruncatedDimension{N}(dims)
-
-"""
     ExactQuadratic() <: AbstractGreensMethod
 
 Exact steady-state solver for non-interacting quadratic fermionic Hamiltonians coupled
@@ -145,8 +104,22 @@ function CaldeiraLeggettGreens(operator::O, omega0::Float64, bath::B) where {O, 
     return CaldeiraLeggettGreens{O, B}(operator, omega0, 1.0, 1.0, bath)
 end
 
+function compute_nambu_keldysh_self_energy(
+        n::Int, diffusion::Matrix{ComplexF64}
+    )::Matrix{ComplexF64}
+    sigma_k = zeros(ComplexF64, 2 * n, 2 * n)
+    @inbounds for i in 1:n
+        total_rate = diffusion[i, i] + diffusion[n + i, n + i]
+        val = -im * total_rate
+        sigma_k[i, i] = val
+        sigma_k[n + i, n + i] = val
+    end
+    return sigma_k
+end
+
 """
     NambuKeldyshGreens(operators, drift, diffusion, hamiltonian, pairing, damping) <: AbstractGreensSolution
+    NambuKeldyshGreens(operators, drift, diffusion, hamiltonian, pairing, damping, keldysh_self_energy) <: AbstractGreensSolution
 
 Steady-state Nambu-Keldysh Green's-function solution for a quadratic bosonic open
 quantum system.
@@ -158,6 +131,7 @@ quantum system.
 - `hamiltonian::Matrix{ComplexF64}`: normal quadratic Hamiltonian block.
 - `pairing::Matrix{ComplexF64}`: anomalous squeezing or pairing block.
 - `damping::Vector{Float64}`: per-mode Markovian damping rates.
+- `keldysh_self_energy::Matrix{ComplexF64}`: precomputed Nambu Keldysh self-energy matrix.
 
 See also [`NambuKeldysh`](@ref), [`steady_state_greens`](@ref).
 """
@@ -168,6 +142,21 @@ struct NambuKeldyshGreens{O <: SQA.Op} <: AbstractGreensSolution
     hamiltonian::Matrix{ComplexF64}
     pairing::Matrix{ComplexF64}
     damping::Vector{Float64}
+    keldysh_self_energy::Matrix{ComplexF64}
+end
+
+function NambuKeldyshGreens(
+        operators::Vector{O},
+        drift::Matrix{ComplexF64},
+        diffusion::Matrix{ComplexF64},
+        hamiltonian::Matrix{ComplexF64},
+        pairing::Matrix{ComplexF64},
+        damping::Vector{Float64},
+    ) where {O <: SQA.Op}
+    keldysh_self_energy = compute_nambu_keldysh_self_energy(length(operators), diffusion)
+    return NambuKeldyshGreens{O}(
+        operators, drift, diffusion, hamiltonian, pairing, damping, keldysh_self_energy
+    )
 end
 
 """

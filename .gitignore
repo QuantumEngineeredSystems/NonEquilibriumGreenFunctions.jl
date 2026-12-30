@@ -9,7 +9,6 @@ lcov.info
 test-run.log
 docs/build/
 docs/site/
-docs/src/changelog.md
 docs/src/examples/*.md
 docs/src/examples/*.png
 docs/src/examples/*.svg

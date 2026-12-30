@@ -31,9 +31,40 @@ end
 
     h_fermion = FermionSpace(:dot)
     c = FermionDestroy(h_fermion, :c)
-    lead = FermionLead(:L, c, lb; temperature = 0.2, chemical_potential = 0.1)
-    @test warmed_allocs(() -> hybridization(lead, 0.3)) == 0
-    @test warmed_allocs(() -> chemical_potential(lead, 0.3)) == 0
+    leadL = FermionLead(:L, c, wb; temperature = 0.2, chemical_potential = 0.1)
+    leadR = FermionLead(:R, c, lb; temperature = 0.2, chemical_potential = -0.1)
+    @test warmed_allocs(() -> hybridization(leadR, 0.3)) == 0
+    @test warmed_allocs(() -> chemical_potential(leadR, 0.3)) == 0
+
+    H_f = 0.2 * c' * c
+    G_f = steady_state_greens(H_f, (leadL, leadR), ExactQuadratic())
+    @test warmed_allocs(() -> retarded(G_f, c, 0.3)) == 0
+    @test warmed_allocs(() -> advanced(G_f, c, 0.3)) == 0
+    @test warmed_allocs(() -> lesser(G_f, c, 0.3)) == 0
+    @test warmed_allocs(() -> greater(G_f, c, 0.3)) == 0
+    @test warmed_allocs(() -> keldysh(G_f, c, 0.3)) == 0
+    @test warmed_allocs(() -> spectral_function(G_f, c, 0.3)) == 0
+    @test warmed_allocs(() -> transmission(G_f, leadL, leadR, 0.3)) == 0
+
+    # 1-mode EOMGreensSolution with heterogeneous leads (WideBand, LorentzianBand)
+    leadR_eq = FermionLead(:R, c, lb; temperature = 0.2, chemical_potential = 0.1)
+    eqs_eq = greens_equations(c, c', H_f, (leadL, leadR_eq); order = 1)
+    G_eom_kms = steady_state_greens(eqs_eq; lesser = EquilibriumKMS())
+    @test warmed_allocs(() -> retarded(G_eom_kms, 0.3)) == 0
+    @test warmed_allocs(() -> advanced(G_eom_kms, 0.3)) == 0
+    @test warmed_allocs(() -> lesser(G_eom_kms, 0.3)) == 0
+    @test warmed_allocs(() -> greater(G_eom_kms, 0.3)) == 0
+    @test warmed_allocs(() -> keldysh(G_eom_kms, 0.3)) == 0
+    @test warmed_allocs(() -> spectral_function(G_eom_kms, 0.3)) == 0
+
+    eqs_bias = greens_equations(c, c', H_f, (leadL, leadR); order = 1)
+    G_eom_ng = steady_state_greens(eqs_bias; lesser = NgAnsatz())
+    @test warmed_allocs(() -> retarded(G_eom_ng, 0.3)) == 0
+    @test warmed_allocs(() -> advanced(G_eom_ng, 0.3)) == 0
+    @test warmed_allocs(() -> lesser(G_eom_ng, 0.3)) == 0
+    @test warmed_allocs(() -> greater(G_eom_ng, 0.3)) == 0
+    @test warmed_allocs(() -> keldysh(G_eom_ng, 0.3)) == 0
+    @test warmed_allocs(() -> spectral_function(G_eom_ng, 0.3)) == 0
 
     h_boson = FockSpace(:osc)
     a = Destroy(h_boson, :a)

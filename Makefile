@@ -14,7 +14,7 @@ $(error no gate files found in test/quality/)
 endif
 RUNIC_VERSION ?= 1
 
-.PHONY: test test-serial quality gates format docs servedocs benchmark ttfx changelog deps update help
+.PHONY: test test-serial quality gates format docs servedocs benchmark ttfx deps update help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -53,9 +53,6 @@ benchmark: ## Run benchmarks and compare against the previous saved run
 
 ttfx: ## Measure package load time and time-to-first-execution
 	$(JULIA) --project=. benchmarks/ttfx/ttfx_check.jl
-
-changelog: ## Format Changelog.md with Changelog.jl
-	$(JULIA) -e 'using Changelog; Changelog.generate(Changelog.CommonMark(), "Changelog.md"; repo = "QuantumEngineeredSystems/NonEquilibriumGreenFunctions.jl")'
 
 deps: ## Instantiate the workspace
 	$(JULIA) --project -e 'using Pkg; Pkg.instantiate()'

@@ -1,5 +1,5 @@
 """
-    steady_state_greens(L::SecondQuantizedAlgebra.Lindbladian, ::NambuKeldysh; parameter = Dict{Any, Any}(), dims = ExactDimension()) -> NambuKeldyshGreens
+    steady_state_greens(L::SecondQuantizedAlgebra.Lindbladian, ::NambuKeldysh; parameter = Dict{Any, Any}()) -> NambuKeldyshGreens
 
 Solve the steady-state Nambu-Keldysh Green's function and linear stability of a quadratic
 bosonic `SecondQuantizedAlgebra.Lindbladian`.
@@ -8,7 +8,6 @@ function steady_state_greens(
         L::SQA.Lindbladian,
         ::NambuKeldysh;
         parameter = Dict{Any, Any}(),
-        dims::AbstractDimensionPolicy = ExactDimension(),
     )
     extracted = extract_nambu_lindbladian(L, parameter)
     return NambuKeldyshGreens(
@@ -36,7 +35,7 @@ end
 
 function spectral_function(G::NambuKeldyshGreens, ω::Real)::Matrix{ComplexF64}
     gr = retarded(G, ω)
-    return im .* (gr .- Matrix(adjoint(gr)))
+    return im .* (gr .- adjoint(gr))
 end
 
 function nambu_retarded_self_energy(G::NambuKeldyshGreens)::Matrix{ComplexF64}
@@ -50,38 +49,26 @@ function nambu_retarded_self_energy(G::NambuKeldyshGreens)::Matrix{ComplexF64}
     return sigma_r
 end
 
-function nambu_keldysh_self_energy(G::NambuKeldyshGreens)::Matrix{ComplexF64}
-    n = length(G.operators)
-    sigma_k = zeros(ComplexF64, 2 * n, 2 * n)
-    @inbounds for i in 1:n
-        total_rate = G.diffusion[i, i] + G.diffusion[n + i, n + i]
-        val = -im * total_rate
-        sigma_k[i, i] = val
-        sigma_k[n + i, n + i] = val
-    end
-    return sigma_k
-end
-
 function KC.self_energy(G::NambuKeldyshGreens, ::Real)
-    return (; retarded = nambu_retarded_self_energy(G), keldysh = nambu_keldysh_self_energy(G))
+    return (; retarded = nambu_retarded_self_energy(G), keldysh = G.keldysh_self_energy)
 end
 
 function keldysh(G::NambuKeldyshGreens, ω::Real)::Matrix{ComplexF64}
     gr = retarded(G, ω)
-    return gr * nambu_keldysh_self_energy(G) * Matrix(adjoint(gr))
+    return gr * G.keldysh_self_energy * adjoint(gr)
 end
 
 function lesser(G::NambuKeldyshGreens, ω::Real)::Matrix{ComplexF64}
     gr = retarded(G, ω)
-    ga = Matrix(adjoint(gr))
-    gk = gr * nambu_keldysh_self_energy(G) * ga
+    ga = adjoint(gr)
+    gk = gr * G.keldysh_self_energy * ga
     return 0.5 .* (gk .- (gr .- ga))
 end
 
 function greater(G::NambuKeldyshGreens, ω::Real)::Matrix{ComplexF64}
     gr = retarded(G, ω)
-    ga = Matrix(adjoint(gr))
-    gk = gr * nambu_keldysh_self_energy(G) * ga
+    ga = adjoint(gr)
+    gk = gr * G.keldysh_self_energy * ga
     return 0.5 .* (gk .+ (gr .- ga))
 end
 

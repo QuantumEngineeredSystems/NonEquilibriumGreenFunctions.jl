@@ -14,5 +14,4 @@ pages = [
         "Symbolic EOM and Feshbach–Schur projection" => "examples/feshbach_and_eom.md",
     ],
     "References" => "references.md",
-    "Changelog" => "changelog.md",
 ]

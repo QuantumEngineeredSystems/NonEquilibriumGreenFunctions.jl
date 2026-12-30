@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798634662772,
+  "lastUpdate": 1798650420793,
   "repoUrl": "https://github.com/QuantumEngineeredSystems/NonEquilibriumGreenFunctions.jl",
   "entries": {
     "Benchmark Results": [
@@ -550,6 +550,88 @@ window.BENCHMARK_DATA = {
             "value": 141.7024221453287,
             "unit": "ns",
             "extra": "gctime=0.0\nmemory=240\nallocs=4\ncpu=AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Orjan Ameye",
+            "username": "oameye",
+            "email": "orjan.ameye@hotmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "9001d402fb9bc35aec37e8597898d00ecc9378b5",
+          "message": "docs: build comprehensive manual, theory pages, examples, and README (#7)\n\n* docs: build comprehensive manual, theory pages, examples, and README\n\nUpgrade documentation to match the GraphCombinations.jl / SecondQuantizedAlgebra.jl\nstructure:\n- Add Schwinger-Keldysh contour SVG logo and DocumenterLandingPage hero with\n  feature cards and executed quick-start blocks\n- Expand all seven Manual chapters with narrative prose, choice tables,\n  executed @example blocks, CairoMakie physics figures, and canonical @docs\n- Add compact Theory pages covering Schwinger-Keldysh conventions, Zubarev\n  EOM hierarchies, and Feshbach-Schur resolvent projection\n- Add Developer manual (contributing and extending guides)\n- Upgrade Literate examples with figures and add a squeezed Nambu-Keldysh\n  parametric instability example; switch Literate runner to DefaultFlavor\n  for external PNG assets\n- Pin Latexify compat to 0.16 in docs/ and examples/ so CairoMakie resolves\n  Unitful >= 1.25 on Julia 1.13\n- Upgrade README.md with centered logo, badges, installation, and quick-start\n  snippets\n\n* docs: update logo to Dyson self-energy bubble (C1) and add favicon.ico\n\n* compat: allow GraphCombinations 0.9 in Project.toml\n\n* compat: bump GraphCombinations compat to 0.9",
+          "timestamp": "2026-12-30T16:53:49Z",
+          "url": "https://github.com/QuantumEngineeredSystems/NonEquilibriumGreenFunctions.jl/commit/9001d402fb9bc35aec37e8597898d00ecc9378b5"
+        },
+        "date": 1798650420150,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "reservoirs/hybridization_lorentzian",
+            "value": 22.92871485943775,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "reservoirs/matsubara_kernel_64",
+            "value": 81233,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=16480\nallocs=103\ncpu=Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "solvers/caldeira_leggett_covariance",
+            "value": 28139,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=4336\nallocs=76\ncpu=Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "solvers/caldeira_leggett_susceptibility",
+            "value": 40.08879919273461,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=0\nallocs=0\ncpu=Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "solvers/exact_quadratic_current",
+            "value": 23368,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=5248\nallocs=64\ncpu=Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "solvers/exact_quadratic_retarded",
+            "value": 153.69852034525277,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=640\nallocs=14\ncpu=Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "symbolic/feshbach_certified_poles",
+            "value": 71620.5,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=182816\nallocs=2443\ncpu=Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "symbolic/feshbach_value_and_derivative",
+            "value": 541.9554973821989,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=1664\nallocs=24\ncpu=Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "symbolic/hubbard_i_eom_derive_close",
+            "value": 12607,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=54176\nallocs=413\ncpu=Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "symbolic/hubbard_i_retarded",
+            "value": 107.74681528662421,
+            "unit": "ns",
+            "extra": "gctime=0.0\nmemory=240\nallocs=4\ncpu=Intel(R) Xeon(R) 6975P-C"
           }
         ]
       }

@@ -157,6 +157,14 @@ struct FermionLead{O <: Tuple, S <: AbstractSpectralDensity, T <: Real, B <: Abs
         ) where {O <: Tuple, S <: AbstractSpectralDensity, T <: Real, B <: AbstractBiasPolicy}
         isempty(operators) &&
             throw(ArgumentError("FermionLead requires at least one coupling operator"))
+        n_ops = length(operators)
+        for i in 1:(n_ops - 1), j in (i + 1):n_ops
+            operators[i] == operators[j] && throw(
+                ArgumentError(
+                    "FermionLead coupling operators must be distinct; found duplicate `$(operators[i])`",
+                ),
+            )
+        end
         (temperature >= zero(T) && isfinite(temperature)) ||
             throw(ArgumentError("FermionLead temperature must be finite and non-negative, got $temperature"))
         return new{O, S, T, B}(name, operators, spectrum, temperature, chemical_potential)
@@ -343,8 +351,9 @@ function zero_frequency_noise(spec::TabulatedSpectrum, temp::Float64)
     iszero(temp) && return 0.0
     freqs = spec.frequencies
     vals = spec.values
-    if freqs[1] == 0.0 && iszero(vals[1])
-        slope = (Float64(vals[2]) - Float64(vals[1])) / (Float64(freqs[2]) - Float64(freqs[1]))
+    idx0 = searchsortedfirst(freqs, 0.0)
+    if idx0 <= length(freqs) && Float64(freqs[idx0]) == 0.0 && iszero(vals[idx0]) && idx0 < length(freqs)
+        slope = Float64(vals[idx0 + 1]) / Float64(freqs[idx0 + 1])
         return 2.0 * slope * temp
     end
     j0 = spectral_density(spec, 0.0)

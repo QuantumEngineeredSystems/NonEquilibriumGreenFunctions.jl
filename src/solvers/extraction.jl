@@ -218,17 +218,21 @@ function extract_quadratic_fermion_hamiltonian(
     return 0.5 .* (h .+ Matrix(adjoint(h)))
 end
 
-"""
-    extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}()) -> Float64
+function verify_hermitian_expression(H_sub::SQA.QAdd, parameter, scale::Float64)
+    H_diff = H_sub - adjoint(H_sub)
+    tol = 1.0e-10 * max(1.0, scale)
+    for (_, coeff) in H_diff
+        c = evaluate_numeric_coeff(coeff, parameter)
+        abs(c) <= tol || throw(
+            ArgumentError(
+                "Harmonic oscillator Hamiltonian must be Hermitian (non-Hermitian residual = $c)",
+            ),
+        )
+    end
+    return nothing
+end
 
-Extract the bare harmonic frequency `ω0 > 0` from a single-mode harmonic oscillator
-Hamiltonian `H` written either in Fock form (`ω0 * a' * a + const`) or in canonical
-phase-space form (`(1/2) * ω0 * (x^2 + p^2)` or `(1/2) * p^2 + (1/2) * ω0^2 * x^2`).
-
-Throws an `ArgumentError` on anharmonic terms (such as `x^4` or `a'^2 * a^2`), multi-mode
-Hamiltonians, squeezing terms, or non-positive frequencies.
-"""
-function extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}())::Float64
+function extract_harmonic_oscillator_core(H, op, parameter)
     H isa SQA.QAdd || throw(
         ArgumentError(
             "CaldeiraLeggettExact requires a quadratic single-mode harmonic oscillator Hamiltonian, got $(typeof(H))",
@@ -237,8 +241,10 @@ function extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}())::Float6
     H_sub = substitute_expression(H, parameter)
 
     active_ops = SQA.Op[]
+    scale = 0.0
     for (term, coeff) in H_sub
         c = evaluate_numeric_coeff(coeff, parameter)
+        scale = max(scale, abs(c))
         iszero(c) && continue
         deg = length(term.ops)
         deg == 0 && continue
@@ -263,6 +269,8 @@ function extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}())::Float6
     isempty(active_ops) && throw(
         ArgumentError("Harmonic oscillator Hamiltonian has no quadratic operator terms"),
     )
+
+    verify_hermitian_expression(H_sub, parameter, scale)
 
     ref_op = active_ops[1]
     is_fock = SQA.is_destroy(ref_op) || SQA.is_create(ref_op)
@@ -320,7 +328,7 @@ function extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}())::Float6
         omega0 > 0.0 || throw(
             ArgumentError("Harmonic oscillator frequency must be strictly positive, got $omega0"),
         )
-        return omega0
+        return (; omega0, mass = 1.0, is_fock = true, ref_op)
     end
 
     for o in active_ops
@@ -375,7 +383,153 @@ function extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}())::Float6
             "Phase-space harmonic oscillator quadratic form is not positive definite (discriminant = $disc)",
         ),
     )
-    return 2.0 * sqrt(disc)
+    omega0 = 2.0 * sqrt(disc)
+    mass = 1.0 / (2.0 * cpp)
+    return (; omega0, mass, is_fock = false, ref_op)
+end
+
+function extract_fock_coupling_scale(
+        ::Union{FullCoupling, WhiteNoiseMarkov},
+        c_a::ComplexF64,
+        c_adag::ComplexF64,
+        omega0::Float64,
+        op,
+    )::Float64
+    scale = max(abs(c_a), abs(c_adag))
+    abs(c_adag - conj(c_a)) <= 1.0e-10 * scale || throw(
+        ArgumentError(
+            "CaldeiraLeggettExact requires a Hermitian linear quadrature coupling operator c*a + conj(c)*a'; got `$op`",
+        ),
+    )
+    return abs(c_a) * sqrt(2.0 * omega0)
+end
+
+function extract_fock_coupling_scale(
+        ::CausalRWA,
+        c_a::ComplexF64,
+        c_adag::ComplexF64,
+        omega0::Float64,
+        op,
+    )::Float64
+    scale = max(abs(c_a), abs(c_adag))
+    is_hermitian = abs(c_adag - conj(c_a)) <= 1.0e-10 * scale
+    is_pure = iszero(c_a) || iszero(c_adag)
+    (is_hermitian || is_pure) || throw(
+        ArgumentError(
+            "CaldeiraLeggettExact with CausalRWA requires a linear coupling operator proportional to a, a', or c*a + conj(c)*a'; got `$op`",
+        ),
+    )
+    return scale * sqrt(2.0 * omega0)
+end
+
+function extract_caldeira_leggett_parameters(
+        H,
+        op,
+        frame::AbstractCouplingFrame,
+        parameter = Dict{Any, Any}(),
+    )
+    core = extract_harmonic_oscillator_core(H, op, parameter)
+    op_sub = substitute_expression(op, parameter)
+
+    if core.is_fock
+        c_a = ComplexF64(0.0, 0.0)
+        c_adag = ComplexF64(0.0, 0.0)
+        if op_sub isa SQA.Op
+            if SQA.is_destroy(op_sub)
+                c_a = ComplexF64(1.0, 0.0)
+            elseif SQA.is_create(op_sub)
+                c_adag = ComplexF64(1.0, 0.0)
+            else
+                throw(ArgumentError("Unsupported Fock bath coupling operator `$op`"))
+            end
+        elseif op_sub isa SQA.QAdd
+            for (term, coeff) in op_sub
+                c = evaluate_numeric_coeff(coeff, parameter)
+                iszero(c) && continue
+                length(term.ops) == 1 || throw(
+                    ArgumentError(
+                        "CaldeiraLeggettExact requires a linear bath coupling operator; found degree-$(length(term.ops)) term `$(term.ops)`",
+                    ),
+                )
+                o = term.ops[1]
+                same_fock_mode(core.ref_op, o) || throw(
+                    ArgumentError(
+                        "Bath coupling operator `$op` does not act on the same bosonic mode as `$(core.ref_op)`",
+                    ),
+                )
+                if SQA.is_destroy(o)
+                    c_a += c
+                elseif SQA.is_create(o)
+                    c_adag += c
+                else
+                    throw(ArgumentError("Unsupported Fock bath coupling operator `$o`"))
+                end
+            end
+        else
+            throw(ArgumentError("Unsupported bath coupling operator type $(typeof(op))"))
+        end
+        max(abs(c_a), abs(c_adag)) > 0.0 || throw(
+            ArgumentError("Bath coupling operator must be nonzero"),
+        )
+        coupling_scale = extract_fock_coupling_scale(frame, c_a, c_adag, core.omega0, op)
+        return (; omega0 = core.omega0, mass = core.mass, coupling_scale)
+    end
+
+    c_x = ComplexF64(0.0, 0.0)
+    if op_sub isa SQA.Op
+        SQA.is_position(op_sub) || throw(
+            ArgumentError(
+                "CaldeiraLeggettExact in PhaseSpace requires a position coupling operator proportional to x; got `$op`",
+            ),
+        )
+        c_x = ComplexF64(1.0, 0.0)
+    elseif op_sub isa SQA.QAdd
+        for (term, coeff) in op_sub
+            c = evaluate_numeric_coeff(coeff, parameter)
+            iszero(c) && continue
+            length(term.ops) == 1 || throw(
+                ArgumentError(
+                    "CaldeiraLeggettExact requires a linear bath coupling operator; found degree-$(length(term.ops)) term `$(term.ops)`",
+                ),
+            )
+            o = term.ops[1]
+            same_phase_mode(core.ref_op, o) || throw(
+                ArgumentError(
+                    "Bath coupling operator `$op` does not act on the same phase-space mode as `$(core.ref_op)`",
+                ),
+            )
+            SQA.is_position(o) || throw(
+                ArgumentError(
+                    "CaldeiraLeggettExact in PhaseSpace requires a position coupling operator proportional to x; found `$o`",
+                ),
+            )
+            c_x += c
+        end
+    else
+        throw(ArgumentError("Unsupported bath coupling operator type $(typeof(op))"))
+    end
+    abs(imag(c_x)) <= 1.0e-10 * max(1.0, abs(real(c_x))) || throw(
+        ArgumentError("Phase-space bath coupling operator must be Hermitian; got coefficient $c_x"),
+    )
+    coupling_scale = abs(Float64(real(c_x)))
+    coupling_scale > 0.0 || throw(
+        ArgumentError("Bath coupling operator must be nonzero"),
+    )
+    return (; omega0 = core.omega0, mass = core.mass, coupling_scale)
+end
+
+"""
+    extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}()) -> Float64
+
+Extract the bare harmonic frequency `ω0 > 0` from a single-mode harmonic oscillator
+Hamiltonian `H` written either in Fock form (`ω0 * a' * a + const`) or in canonical
+phase-space form (`(1/2) * ω0 * (x^2 + p^2)` or `(1/2) * p^2 + (1/2) * ω0^2 * x^2`).
+
+Throws an `ArgumentError` on anharmonic terms (such as `x^4` or `a'^2 * a^2`), multi-mode
+Hamiltonians, squeezing terms, non-Hermitian Hamiltonians, or non-positive frequencies.
+"""
+function extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}())::Float64
+    return extract_harmonic_oscillator_core(H, op, parameter).omega0
 end
 
 """
@@ -389,7 +543,7 @@ Nambu vector convention `v = [a_1, ..., a_N, a_1', ..., a_N']^T`:
 - `hamiltonian`: `N x N` Hermitian normal matrix `h` from `a_i' * a_j`.
 - `pairing`: `N x N` complex symmetric pairing matrix `g` from `(1/2) * (g_ij * a_i' * a_j' + h.c.)`.
 - `damping`: `N`-element net damping vector `κ_loss - γ_gain`.
-- `drift`: `2N x 2N` matrix `M` such that `G^R(ω) = inv(ω * I - M)` and `d⟨v⟩/dt = (-im * M) * ⟨v⟩`.
+- `drift`: `2N x 2N` matrix `M` such that `G^R(ω) = inv(ω * I - M) * σ_z` and `d⟨v⟩/dt = (-im * M) * ⟨v⟩`, where `σ_z = Diagonal([ones(N); -ones(N)])`.
 - `diffusion`: `2N x 2N` matrix `D` such that `(-im * M) * C + C * adjoint(-im * M) + D == 0`
   determines the steady-state Nambu covariance `C = ⟨v * v'⟩`, with mode occupations on the
   lower-right diagonal `⟨a_i' * a_i⟩ = real(C[N + i, N + i])`.

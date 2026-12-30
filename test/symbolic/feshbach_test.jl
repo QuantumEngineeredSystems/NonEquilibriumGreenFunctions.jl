@@ -398,11 +398,15 @@ using NonEquilibriumGreenFunctions
             @test length(res_a1.kept) == 1
             @test length(res_a1_nambu.kept) == 2
 
+            sigma_z_1 = Diagonal([1.0, -1.0])
             for ω in (-1.5, 0.0, 1.0, 2.2)
                 gr_full = retarded(G_nambu, ω)
                 idx_a1 = res_a1.kept[1]
                 @test retarded(res_a1, ω)[1, 1] ≈ gr_full[idx_a1, idx_a1] atol = 1.0e-13
-                @test norm(retarded(res_a1_nambu, ω) - gr_full[res_a1_nambu.kept, res_a1_nambu.kept]) < 1.0e-13
+                @test norm(
+                    retarded(res_a1_nambu, ω) * sigma_z_1 -
+                        gr_full[res_a1_nambu.kept, res_a1_nambu.kept]
+                ) < 1.0e-13
             end
 
             # With anomalous pairing coupling a1 to a2'
@@ -412,7 +416,9 @@ using NonEquilibriumGreenFunctions
             res_sq = feshbach_resolvent(L_sq; keep = [a1, a1'])
             for ω in (-1.2, 0.4, 1.6)
                 gr_sq = retarded(G_sq, ω)
-                @test norm(retarded(res_sq, ω) - gr_sq[res_sq.kept, res_sq.kept]) < 1.0e-13
+                @test norm(
+                    retarded(res_sq, ω) * sigma_z_1 - gr_sq[res_sq.kept, res_sq.kept]
+                ) < 1.0e-13
             end
         end
     end

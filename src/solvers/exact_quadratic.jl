@@ -95,10 +95,11 @@ end
 """
     self_energy(G::FermionQuadraticGreens, ω::Real) -> (; retarded, lesser)
     self_energy(G::CaldeiraLeggettGreens, ω::Real) -> (; retarded, lesser, keldysh)
+    self_energy(G::NambuKeldyshGreens, ω::Real) -> (; retarded, keldysh)
     self_energy(P::FeshbachResolvent, ε::Number) -> Matrix{ComplexF64}
 
 Evaluate the self-energy of a solved Green's function `G` at real frequency `ω`, or the
-projected Feshbach–Schur self-energy `Σ^R(ε) = M(ε) - F_{PP}` of `P` at complex energy `ε`.
+projected Feshbach-Schur self-energy `Σ^R(ε) = M(ε) - F_{PP}` of `P` at complex energy `ε`.
 """
 function KC.self_energy(G::FermionQuadraticGreens, ω::Real)
     n = size(G.hamiltonian, 1)
@@ -213,6 +214,12 @@ function fermion_quadrature_breakpoints(G::FermionQuadraticGreens)::Vector{Float
             c = Float64(spec.center)
             w = Float64(spec.width)
             push!(pts, c - w, c, c + w)
+        elseif spec isa TabulatedSpectrum
+            push!(pts, Float64(spec.frequencies[1]), Float64(spec.frequencies[end]))
+        elseif spec isa DiscreteBath
+            for f in spec.frequencies
+                push!(pts, Float64(f))
+            end
         end
     end
     return deduplicate_breakpoints(pts)

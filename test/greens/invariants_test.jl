@@ -44,6 +44,8 @@ const KCReport = NonEquilibriumGreenFunctions.KC.InvariantReport
             @test advanced(G_eq, ω) ≈ adjoint(retarded(G_eq, ω))
             @test greater(G_eq, ω) ≈ lesser(G_eq, ω) + (retarded(G_eq, ω) - advanced(G_eq, ω))
             @test keldysh(G_eq, ω) ≈ greater(G_eq, ω) + lesser(G_eq, ω)
+            @test NonEquilibriumGreenFunctions.KC.evaluate(G_eq, ω) == spectral_function(G_eq, ω)
+            @test NonEquilibriumGreenFunctions.KC.evaluate(G_eq, :line, ω) == spectral_function(G_eq, ω)
         end
 
         res_caus = check_causality(G_eq)
@@ -155,7 +157,8 @@ const KCReport = NonEquilibriumGreenFunctions.KC.InvariantReport
         a = Destroy(h, :a)
         H = 1.5 * a' * a
 
-        bath = BosonBath(a, OhmicDrude(0.3, 10.0); temperature = 0.8, frame = FullCoupling())
+        x = (a + a') / sqrt(2.0 * 1.5)
+        bath = BosonBath(x, OhmicDrude(0.3, 10.0); temperature = 0.8, frame = FullCoupling())
         G_cl = steady_state_greens(H, bath, CaldeiraLeggettExact())
 
         ωs = [-2.0, 0.5, 1.5, 3.0]
@@ -195,5 +198,14 @@ const KCReport = NonEquilibriumGreenFunctions.KC.InvariantReport
         @test report_cl[:sum_rule].passed
         @test report_cl[:fdt].passed
         @test report_cl[:kms].passed
+
+        # KeldyshContraction.AbstractSpectralModel evaluate interface
+        @test NonEquilibriumGreenFunctions.KC.evaluate(G_cl, 1.2) == spectral_function(G_cl, 1.2)
+        @test NonEquilibriumGreenFunctions.KC.evaluate(G_cl, :mode, 1.2) == spectral_function(G_cl, 1.2)
+
+        L_nk = hamiltonian_action(1.5 * a' * a) + 0.4 * dissipator(a)
+        G_nk = steady_state_greens(L_nk, NambuKeldysh())
+        @test NonEquilibriumGreenFunctions.KC.evaluate(G_nk, 1.2) == spectral_function(G_nk, 1.2)
+        @test NonEquilibriumGreenFunctions.KC.evaluate(G_nk, :mode, 1.2) == spectral_function(G_nk, 1.2)
     end
 end

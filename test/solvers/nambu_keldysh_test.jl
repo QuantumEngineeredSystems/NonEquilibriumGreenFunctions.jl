@@ -1,5 +1,6 @@
 using Test
-using LinearAlgebra: I, norm
+using LinearAlgebra: Diagonal, I, norm
+using QuadGK: quadgk
 using NonEquilibriumGreenFunctions
 
 @testset "NambuKeldysh bosonic Lindbladian solver" begin
@@ -24,7 +25,7 @@ using NonEquilibriumGreenFunctions
             gr = retarded(G, ω)
             @test size(gr) == (2, 2)
             @test gr[1, 1] ≈ inv(ω - w0 + 0.5 * im * kappa)
-            @test gr[2, 2] ≈ inv(ω + w0 + 0.5 * im * kappa)
+            @test gr[2, 2] ≈ -inv(ω + w0 + 0.5 * im * kappa)
             @test abs(gr[1, 2]) < 1.0e-14
             @test abs(gr[2, 1]) < 1.0e-14
         end
@@ -126,5 +127,81 @@ using NonEquilibriumGreenFunctions
         # Nonlinear two-photon jump must be rejected
         L_2ph = hamiltonian_action(1.0 * a1' * a1) + 0.5 * dissipator(a1^2)
         @test_throws ArgumentError steady_state_greens(L_2ph, NambuKeldysh())
+    end
+
+    @testset "Bosonic Nambu metric, thermal FDT, equal-time integrals, and self_energy" begin
+        h = FockSpace(:thermal)
+        a = Destroy(h, :a)
+        w0 = 1.4
+        kappa0 = 0.5
+        temp = 0.9
+        nB = bose_distribution(w0, temp)
+        kappa = kappa0 * (nB + 1.0)
+        gamma = kappa0 * nB
+
+        L_th = hamiltonian_action(w0 * a' * a) + kappa * dissipator(a) + gamma * dissipator(a')
+        G_th = steady_state_greens(L_th, NambuKeldysh())
+        sigma_z = Diagonal([1.0, -1.0])
+
+        for ω in (-3.0, -w0, 0.0, w0, 3.0)
+            gr = retarded(G_th, ω)
+            ga = advanced(G_th, ω)
+            gk = keldysh(G_th, ω)
+            @test gr[1, 1] ≈ inv(ω - w0 + 0.5 * im * (kappa - gamma))
+            @test gr[2, 2] ≈ -inv(ω + w0 + 0.5 * im * (kappa - gamma))
+            @test ga ≈ adjoint(gr)
+            @test gk ≈ coth_half(w0, temp) * sigma_z * (gr - ga) atol = 1.0e-12
+        end
+
+        # Exact Markovian FDT at each block's resonance ω = ±ω0
+        @test keldysh(G_th, w0)[1, 1] ≈
+            coth_half(w0, temp) * (retarded(G_th, w0)[1, 1] - advanced(G_th, w0)[1, 1]) atol = 1.0e-12
+        @test keldysh(G_th, -w0)[2, 2] ≈
+            coth_half(-w0, temp) * (retarded(G_th, -w0)[2, 2] - advanced(G_th, -w0)[2, 2]) atol = 1.0e-12
+
+        # Equal-time integrals: i ∫ G^<(ω) dω/(2π) == C - σ_z and i ∫ G^>(ω) dω/(2π) == C
+        cov_th = covariance(G_th)
+        int_lesser, _ = quadgk(
+            ω -> im * lesser(G_th, ω) / (2.0 * π),
+            -Inf,
+            -w0,
+            0.0,
+            w0,
+            Inf;
+            rtol = 1.0e-7,
+            atol = 1.0e-9,
+        )
+        int_greater, _ = quadgk(
+            ω -> im * greater(G_th, ω) / (2.0 * π),
+            -Inf,
+            -w0,
+            0.0,
+            w0,
+            Inf;
+            rtol = 1.0e-7,
+            atol = 1.0e-9,
+        )
+        @test int_lesser ≈ cov_th - Matrix(sigma_z) atol = 1.0e-6
+        @test int_greater ≈ cov_th atol = 1.0e-6
+
+        # Squeezed mode with small damping: off-shell spectral weight must be O(κ), not O(1)
+        delta = 1.2
+        g_sq = 0.4
+        kappa_small = 1.0e-4
+        L_sq = hamiltonian_action(delta * a' * a + 0.5 * g_sq * (a'^2 + a^2)) +
+            kappa_small * dissipator(a)
+        G_sq = steady_state_greens(L_sq, NambuKeldysh())
+        @test norm(spectral_function(G_sq, 0.3)) < 1.0e-2
+
+        # Self-energy Dyson equation and optical theorem hold with squeezing
+        H_bdg = ComplexF64[delta g_sq; conj(g_sq) delta]
+        for ω in (-1.5, 0.3, 2.0)
+            se = self_energy(G_sq, ω)
+            gr = retarded(G_sq, ω)
+            ga = advanced(G_sq, ω)
+            @test inv(gr) ≈ ComplexF64(ω) * sigma_z - H_bdg - se.retarded atol = 1.0e-12
+            @test gr - ga ≈ gr * (se.retarded - adjoint(se.retarded)) * ga atol = 1.0e-12
+            @test keldysh(G_sq, ω) ≈ gr * se.keldysh * ga atol = 1.0e-12
+        end
     end
 end

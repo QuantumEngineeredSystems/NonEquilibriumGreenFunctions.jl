@@ -12,24 +12,99 @@ function steady_state_greens(
         dims::AbstractDimensionPolicy = ExactDimension(),
     )
     op = coupling_operator(bath)
-    omega0 = extract_harmonic_frequency(H, op, parameter)
-    return CaldeiraLeggettGreens(op, omega0, bath)
+    params = extract_caldeira_leggett_parameters(H, op, coupling_frame(bath), parameter)
+    return CaldeiraLeggettGreens(op, params.omega0, params.mass, params.coupling_scale, bath)
+end
+
+function rwa_pole_integral(w::Float64, c::ComplexF64)::ComplexF64
+    re_log = log(abs(w)) - log(c)
+    im_log = w > 0.0 ? ComplexF64(0.0, -π) : ComplexF64(0.0, 0.0)
+    return (w / (π * (w * w + c * c))) * (re_log + im_log + (π * w) / (2.0 * c))
+end
+
+function rwa_bath_self_energy(spec::OhmicDrude, w::Float64)::ComplexF64
+    iszero(w) && return ComplexF64(0.0, 0.0)
+    wc = ComplexF64(Float64(spec.omega_cutoff), 0.0)
+    return Float64(spec.gamma) * (wc * wc) * rwa_pole_integral(w, wc)
+end
+
+function rwa_bath_self_energy(spec::UnderdampedMode, w::Float64)::ComplexF64
+    iszero(w) && return ComplexF64(0.0, 0.0)
+    g = Float64(spec.coupling)
+    w0 = Float64(spec.omega0)
+    k = Float64(spec.damping)
+    disc = ComplexF64(k * k - 4.0 * w0 * w0, 0.0)
+    s = sqrt(disc)
+    c1 = 0.5 * (k + s)
+    c2 = 0.5 * (k - s)
+    if abs(c2 - c1) < 1.0e-6 * k
+        c = ComplexF64(0.5 * k, 0.0)
+        fc = rwa_pole_integral(w, c)
+        denom = w * w + c * c
+        dfdc = (-2.0 * c / denom) * fc +
+            (w / (π * denom)) * (-inv(c) - (π * w) / (2.0 * c * c))
+        return 2.0 * (g * g) * k * (-dfdc / (2.0 * c))
+    end
+    return (2.0 * (g * g) * k / (c2 * c2 - c1 * c1)) *
+        (rwa_pole_integral(w, c1) - rwa_pole_integral(w, c2))
+end
+
+function rwa_bath_self_energy(spec::WideBand, w::Float64)::ComplexF64
+    return w > 0.0 ? ComplexF64(0.0, -Float64(spec.gamma) * w) : ComplexF64(0.0, 0.0)
+end
+
+function rwa_bath_self_energy(spec::TabulatedSpectrum, w::Float64)::ComplexF64
+    iszero(w) && return ComplexF64(0.0, 0.0)
+    pos_freqs, pos_gamma = tabulated_positive_damping_grid(spec)
+    length(pos_freqs) >= 2 || return ComplexF64(0.0, 0.0)
+    re_part = (w / π) * tabulated_hilbert_integral(pos_freqs, pos_gamma, w)
+    im_part = w > 0.0 ? -spectral_density(spec, w) : 0.0
+    return ComplexF64(re_part, im_part)
+end
+
+function rwa_bath_self_energy(
+        spec::DiscreteBath,
+        w::Float64;
+        broadening::Real = 1.0e-6,
+    )::ComplexF64
+    iszero(w) && return ComplexF64(0.0, 0.0)
+    eta = Float64(broadening)
+    z = ComplexF64(w, eta)
+    acc = ComplexF64(0.0, 0.0)
+    freqs = spec.frequencies
+    coups = spec.couplings
+    @inbounds for i in eachindex(freqs, coups)
+        wk = Float64(freqs[i])
+        if wk > 0.0
+            g = Float64(coups[i])
+            acc += (2.0 * (g * g) * z) / (wk * (z - wk))
+        end
+    end
+    return acc
+end
+
+function rwa_positive_propagator(G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
+    pref = (G.coupling_scale * G.coupling_scale) / (2.0 * G.mass * G.omega0)
+    sigma_a = pref * rwa_bath_self_energy(spectrum(G.bath), w)
+    return inv(ComplexF64(G.omega0 - w, 0.0) + sigma_a)
 end
 
 function caldeira_leggett_susceptibility(::FullCoupling, G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
     gamma_hat = damping_kernel(G.bath, w)
-    return inv(ComplexF64(G.omega0 * G.omega0 - w * w) - im * w * gamma_hat)
+    lam2 = G.coupling_scale * G.coupling_scale
+    return inv(ComplexF64(G.mass * (G.omega0 * G.omega0 - w * w), 0.0) - im * w * lam2 * gamma_hat)
 end
 
 function caldeira_leggett_susceptibility(::WhiteNoiseMarkov, G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
-    gamma0 = real(damping_kernel(G.bath, G.omega0))
-    return inv(ComplexF64(G.omega0 * G.omega0 - w * w, -w * gamma0))
+    gamma0 = real(damping_kernel(G.bath, 0.0))
+    lam2 = G.coupling_scale * G.coupling_scale
+    return inv(ComplexF64(G.mass * (G.omega0 * G.omega0 - w * w), -w * lam2 * gamma0))
 end
 
 function caldeira_leggett_susceptibility(::CausalRWA, G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
-    gamma_hat = damping_kernel(G.bath, w)
-    z = ComplexF64(w) + 0.5 * im * gamma_hat
-    return inv(ComplexF64(G.omega0 * G.omega0) - z * z)
+    gp = rwa_positive_propagator(G, w)
+    gm = conj(rwa_positive_propagator(G, -w))
+    return (gp + gm) / (2.0 * G.mass * G.omega0)
 end
 
 function susceptibility(G::CaldeiraLeggettGreens, ω::Real)::ComplexF64
@@ -48,29 +123,35 @@ function spectral_function(G::CaldeiraLeggettGreens, ω::Real)::Float64
     return 2.0 * imag(susceptibility(G, ω))
 end
 
-function caldeira_leggett_keldysh_zero(::FullCoupling, G::CaldeiraLeggettGreens, temp::Float64)::ComplexF64
-    iszero(temp) && return ComplexF64(0.0, 0.0)
-    gamma0 = real(damping_kernel(G.bath, 0.0))
-    return ComplexF64(0.0, -4.0 * temp * gamma0 / (G.omega0^4))
+function caldeira_leggett_keldysh(::FullCoupling, G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
+    chi = caldeira_leggett_susceptibility(FullCoupling(), G, w)
+    lam2 = G.coupling_scale * G.coupling_scale
+    return ComplexF64(0.0, -2.0 * lam2 * abs2(chi) * noise_spectrum(G.bath, w))
 end
 
-function caldeira_leggett_keldysh_zero(::WhiteNoiseMarkov, G::CaldeiraLeggettGreens, temp::Float64)::ComplexF64
-    iszero(temp) && return ComplexF64(0.0, 0.0)
-    gamma0 = real(damping_kernel(G.bath, G.omega0))
-    return ComplexF64(0.0, -4.0 * temp * gamma0 / (G.omega0^4))
+function caldeira_leggett_keldysh(::WhiteNoiseMarkov, G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
+    chi = caldeira_leggett_susceptibility(WhiteNoiseMarkov(), G, w)
+    lam2 = G.coupling_scale * G.coupling_scale
+    return ComplexF64(0.0, -2.0 * lam2 * abs2(chi) * noise_spectrum(G.bath, w))
 end
 
-function caldeira_leggett_keldysh_zero(::CausalRWA, G::CaldeiraLeggettGreens, temp::Float64)::ComplexF64
-    iszero(temp) && return ComplexF64(0.0, 0.0)
-    delta = 1.0e-7 * G.omega0
-    return ComplexF64(0.0, -spectral_function(G, delta) * (2.0 * temp / delta))
+function caldeira_leggett_keldysh(::CausalRWA, G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
+    lam2 = G.coupling_scale * G.coupling_scale
+    denom = 2.0 * (G.mass * G.mass) * (G.omega0 * G.omega0)
+    if iszero(w)
+        s0 = noise_spectrum(G.bath, 0.0)
+        return ComplexF64(0.0, -lam2 * s0 / (denom * (G.omega0 * G.omega0)))
+    elseif w > 0.0
+        gp = rwa_positive_propagator(G, w)
+        return ComplexF64(0.0, -(lam2 / denom) * abs2(gp) * noise_spectrum(G.bath, w))
+    else
+        gm = rwa_positive_propagator(G, -w)
+        return ComplexF64(0.0, -(lam2 / denom) * abs2(gm) * noise_spectrum(G.bath, -w))
+    end
 end
 
 function keldysh(G::CaldeiraLeggettGreens, ω::Real)::ComplexF64
-    w = Float64(ω)
-    temp = Float64(temperature(G.bath))
-    iszero(w) && return caldeira_leggett_keldysh_zero(coupling_frame(G.bath), G, temp)
-    return ComplexF64(0.0, -spectral_function(G, w) * coth_half(w, temp))
+    return caldeira_leggett_keldysh(coupling_frame(G.bath), G, Float64(ω))
 end
 
 function lesser(G::CaldeiraLeggettGreens, ω::Real)::ComplexF64
@@ -81,37 +162,34 @@ function greater(G::CaldeiraLeggettGreens, ω::Real)::ComplexF64
     return 0.5 * (keldysh(G, ω) - ComplexF64(0.0, spectral_function(G, ω)))
 end
 
-function caldeira_leggett_self_energy_retarded(::FullCoupling, G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
-    return -im * w * damping_kernel(G.bath, w)
+function caldeira_leggett_self_energy(::FullCoupling, G::CaldeiraLeggettGreens, w::Float64)
+    lam2 = G.coupling_scale * G.coupling_scale
+    ret = -im * w * lam2 * damping_kernel(G.bath, w)
+    kel = ComplexF64(0.0, -2.0 * lam2 * noise_spectrum(G.bath, w))
+    les = 0.5 * (kel - ComplexF64(0.0, 2.0 * imag(ret)))
+    return (; retarded = ret, lesser = les, keldysh = kel)
 end
 
-function caldeira_leggett_self_energy_retarded(::WhiteNoiseMarkov, G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
-    gamma0 = real(damping_kernel(G.bath, G.omega0))
-    return ComplexF64(0.0, -w * gamma0)
+function caldeira_leggett_self_energy(::WhiteNoiseMarkov, G::CaldeiraLeggettGreens, w::Float64)
+    lam2 = G.coupling_scale * G.coupling_scale
+    gamma0 = real(damping_kernel(G.bath, 0.0))
+    ret = ComplexF64(0.0, -w * lam2 * gamma0)
+    kel = ComplexF64(0.0, -2.0 * lam2 * noise_spectrum(G.bath, w))
+    les = 0.5 * (kel - ComplexF64(0.0, 2.0 * imag(ret)))
+    return (; retarded = ret, lesser = les, keldysh = kel)
 end
 
-function caldeira_leggett_self_energy_retarded(::CausalRWA, G::CaldeiraLeggettGreens, w::Float64)::ComplexF64
-    gamma_hat = damping_kernel(G.bath, w)
-    return -im * w * gamma_hat + 0.25 * gamma_hat * gamma_hat
+function caldeira_leggett_self_energy(::CausalRWA, G::CaldeiraLeggettGreens, w::Float64)
+    chi = caldeira_leggett_susceptibility(CausalRWA(), G, w)
+    ret = inv(chi) - ComplexF64(G.mass * (G.omega0 * G.omega0 - w * w), 0.0)
+    gk = caldeira_leggett_keldysh(CausalRWA(), G, w)
+    kel = gk / abs2(chi)
+    les = 0.5 * (kel - ComplexF64(0.0, 2.0 * imag(ret)))
+    return (; retarded = ret, lesser = les, keldysh = kel)
 end
 
 function KC.self_energy(G::CaldeiraLeggettGreens, ω::Real)
-    w = Float64(ω)
-    temp = Float64(temperature(G.bath))
-    ret = caldeira_leggett_self_energy_retarded(coupling_frame(G.bath), G, w)
-    kel = if iszero(w)
-        if iszero(temp)
-            ComplexF64(0.0, 0.0)
-        elseif coupling_frame(G.bath) isa WhiteNoiseMarkov
-            ComplexF64(0.0, -4.0 * temp * real(damping_kernel(G.bath, G.omega0)))
-        else
-            ComplexF64(0.0, -4.0 * temp * real(damping_kernel(G.bath, 0.0)))
-        end
-    else
-        ComplexF64(0.0, 2.0 * imag(ret) * coth_half(w, temp))
-    end
-    les = 0.5 * (kel - ComplexF64(0.0, 2.0 * imag(ret)))
-    return (; retarded = ret, lesser = les, keldysh = kel)
+    return caldeira_leggett_self_energy(coupling_frame(G.bath), G, Float64(ω))
 end
 
 function caldeira_leggett_positive_breakpoints(G::CaldeiraLeggettGreens)::Vector{Float64}
@@ -126,6 +204,12 @@ function caldeira_leggett_positive_breakpoints(G::CaldeiraLeggettGreens)::Vector
         push!(pts, Float64(spec.omega_cutoff))
     elseif spec isa UnderdampedMode
         push!(pts, Float64(spec.omega0))
+    elseif spec isa TabulatedSpectrum
+        push!(pts, Float64(spec.frequencies[1]), Float64(spec.frequencies[end]))
+    elseif spec isa DiscreteBath
+        for f in spec.frequencies
+            push!(pts, Float64(f))
+        end
     end
     positive = Float64[x for x in pts if isfinite(x) && x > 0.0]
     sort!(positive)
@@ -156,10 +240,6 @@ function covariance(
     )
     x2 = Float64(x2_val * inv_two_pi)
 
-    if coupling_frame(G.bath) isa WhiteNoiseMarkov
-        return (; x2, p2 = Inf)
-    end
-
     p2_val, _ = quadgk(
         w -> (w * w) * (-imag(keldysh(G, w))),
         0.0,
@@ -169,6 +249,6 @@ function covariance(
         atol = Float64(atol),
         maxevals = 40_000,
     )
-    p2 = Float64(p2_val * inv_two_pi)
+    p2 = Float64((G.mass * G.mass) * p2_val * inv_two_pi)
     return (; x2, p2)
 end

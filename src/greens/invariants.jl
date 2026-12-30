@@ -201,12 +201,26 @@ function check_sum_rule(G::FermionQuadraticGreens; atol::Real = 1.0e-4)::KC.Inva
         )
     end
     scale = max(1.0, Float64(norm(G.hamiltonian)))
-    pts = Float64[real(G.hamiltonian[i, i]) for i in 1:n]
+    pts = Float64[]
+    append!(pts, eigvals(Hermitian(G.hamiltonian)))
+    for lead in G.leads
+        spec = spectrum(lead)
+        if spec isa LorentzianBand
+            c = Float64(spec.center)
+            w = Float64(spec.width)
+            push!(pts, c - w, c, c + w)
+        elseif spec isa TabulatedSpectrum
+            push!(pts, Float64(spec.frequencies[1]), Float64(spec.frequencies[end]))
+        elseif spec isa DiscreteBath
+            for f in spec.frequencies
+                push!(pts, Float64(f))
+            end
+        end
+    end
     lo = min(-scale, minimum(pts) - scale)
     hi = max(scale, maximum(pts) + scale)
     push!(pts, lo, hi)
-    sort!(pts)
-    unique!(pts)
+    pts = deduplicate_breakpoints(pts)
     q_rtol = min(1.0e-7, tol / 100.0)
     q_atol = min(1.0e-9, tol / 100.0)
     integral, quad_err = quadgk(
@@ -234,42 +248,25 @@ function check_sum_rule(G::CaldeiraLeggettGreens; atol::Real = 1.0e-4)::KC.Invar
     tol = Float64(atol)
     q_rtol = min(1.0e-7, tol / 100.0)
     q_atol = min(1.0e-9, tol / 100.0)
-    w0 = abs(G.omega0)
-    val, quad_err = if w0 > 1.0e-6
-        quadgk(
-            ω -> Float64(ω) * Float64(imag(susceptibility(G, ω))),
-            0.0,
-            0.5 * w0,
-            w0,
-            2.0 * w0,
-            10.0 * w0,
-            Inf;
-            rtol = q_rtol,
-            atol = q_atol,
-            maxevals = 20_000,
-        )
-    else
-        quadgk(
-            ω -> Float64(ω) * Float64(imag(susceptibility(G, ω))),
-            0.0,
-            0.1,
-            1.0,
-            10.0,
-            Inf;
-            rtol = q_rtol,
-            atol = q_atol,
-            maxevals = 20_000,
-        )
-    end
-    lhs = (2.0 / pi) * val
+    pts = caldeira_leggett_positive_breakpoints(G)
+    val, quad_err = quadgk(
+        ω -> Float64(ω) * Float64(imag(susceptibility(G, ω))),
+        0.0,
+        pts...,
+        Inf;
+        rtol = q_rtol,
+        atol = q_atol,
+        maxevals = 20_000,
+    )
+    lhs = (2.0 * G.mass / pi) * val
     err = abs(lhs - 1.0)
-    scaled_quad_err = (2.0 / pi) * quad_err
+    scaled_quad_err = (2.0 * G.mass / pi) * quad_err
     converged = isfinite(lhs) && isfinite(scaled_quad_err) && scaled_quad_err <= max(tol, 1.0e-2)
     passed = converged && err <= tol
     details = if passed
-        "Caldeira-Leggett f-sum rule (2/π) ∫_0^∞ ω Im χ(ω) dω == 1 holds (value=$lhs, atol=$tol)"
+        "Caldeira-Leggett f-sum rule (2m/π) ∫_0^∞ ω Im χ(ω) dω == 1 holds (value=$lhs, atol=$tol)"
     else
-        "Caldeira-Leggett f-sum rule violated: (2/π) ∫_0^∞ ω Im χ(ω) dω = $lhs (expected 1.0)"
+        "Caldeira-Leggett f-sum rule violated: (2m/π) ∫_0^∞ ω Im χ(ω) dω = $lhs (expected 1.0)"
     end
     return KC.InvariantCheckResult(:sum_rule, passed, isfinite(err) ? err : Inf, details)
 end
@@ -596,15 +593,18 @@ function KC.check_invariants(
         atol::Real = 1.0e-8,
         sum_rule_atol::Real = max(Float64(atol), 1.0e-4),
     )::KC.InvariantReport
+    frame = coupling_frame(G.bath)
     checks = KC.InvariantCheckResult[
         KC.check_causality(G; grid, atol),
     ]
-    if coupling_frame(G.bath) isa FullCoupling
+    if frame isa FullCoupling || frame isa WhiteNoiseMarkov
         push!(checks, check_sum_rule(G; atol = sum_rule_atol))
     end
-    push!(checks, KC.check_fdt(G; grid, atol))
-    if temperature(G.bath) > 0
-        push!(checks, KC.check_kms(G; grid, atol))
+    if !(frame isa WhiteNoiseMarkov)
+        push!(checks, KC.check_fdt(G; grid, atol))
+        if temperature(G.bath) > 0
+            push!(checks, KC.check_kms(G; grid, atol))
+        end
     end
     return KC.InvariantReport(all(c -> c.passed, checks), checks)
 end

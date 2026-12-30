@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="NonEquilibriumGreenFunctions.jl logo">
+  <defs>
+    <linearGradient id="contourGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4063D8"/>
+      <stop offset="55%" stop-color="#9558B2"/>
+      <stop offset="100%" stop-color="#CB3C33"/>
+    </linearGradient>
+    <linearGradient id="propGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#389826"/>
+      <stop offset="100%" stop-color="#4063D8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle circular frame -->
+  <circle cx="110" cy="110" r="98" fill="none" stroke="url(#contourGrad)" stroke-width="2.5" stroke-opacity="0.22"/>
+
+  <!-- Propagator arc connecting forward and backward branches (Keldysh Green's function) -->
+  <path d="M 62 78 C 82 28, 138 28, 158 78" fill="none" stroke="url(#propGrad)" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M 74 134 C 92 178, 128 178, 146 134" fill="none" stroke="#9558B2" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="7 6" stroke-opacity="0.85"/>
+
+  <!-- Schwinger-Keldysh closed-time contour: forward (+) -> turn -> backward (-) -> imaginary vertical track -->
+  <path d="M 38 78 L 166 78 C 186 78, 186 134, 166 134 L 46 134 L 46 176"
+        fill="none" stroke="url(#contourGrad)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Forward branch arrow -->
+  <polygon points="122,78 106,69 109,78 106,87" fill="#4063D8"/>
+  <!-- Backward branch arrow -->
+  <polygon points="98,134 114,125 111,134 114,143" fill="#CB3C33"/>
+  <!-- Imaginary-time Matsubara arrow -->
+  <polygon points="46,184 38,169 46,173 54,169" fill="#9558B2"/>
+
+  <!-- Two-time insertion vertices on the contour -->
+  <circle cx="62" cy="78" r="9" fill="#389826" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="158" cy="78" r="9" fill="#4063D8" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="74" cy="134" r="7.5" fill="#CB3C33" stroke="#ffffff" stroke-width="2.5"/>
+  <circle cx="146" cy="134" r="7.5" fill="#9558B2" stroke="#ffffff" stroke-width="2.5"/>
+</svg>

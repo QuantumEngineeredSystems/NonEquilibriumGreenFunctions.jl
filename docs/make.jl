@@ -1,4 +1,5 @@
 CI = get(ENV, "CI", "") == "true"
+# DOCS_DRAFT=true skips Literate execution and @example evaluation for fast local previews.
 DRAFT = get(ENV, "DOCS_DRAFT", "") == "true"
 
 if CI
@@ -34,6 +35,7 @@ DRAFT && (pages = filter(!isnothing, map(existing_pages, pages)))
 bib = CitationBibliography(joinpath(@__DIR__, "src", "refs.bib"); style = :authoryear)
 links = InterLinks(
     "Julia" => "https://docs.julialang.org/en/v1/",
+    "SecondQuantizedAlgebra" => "https://qojulia.github.io/SecondQuantizedAlgebra.jl/stable/",
 )
 
 makedocs(;
@@ -42,11 +44,15 @@ makedocs(;
     modules = [NonEquilibriumGreenFunctions],
     format = Documenter.HTML(;
         canonical = "https://quantumengineeredsystems.github.io/NonEquilibriumGreenFunctions.jl",
+        assets = [asset("assets/logo.svg"; class = :ico, islocal = true)],
     ),
     pages = pages,
     plugins = [bib, CodeBlocks(), LandingPage(), links],
     clean = true,
     linkcheck = !DRAFT,
+    linkcheck_ignore = [
+        r"^https://github\.com/QuantumEngineeredSystems/NonEquilibriumGreenFunctions\.jl/(pull|issues)/\d+$",
+    ],
     linkcheck_timeout = 30,
     warnonly = [:linkcheck],
     draft = DRAFT,

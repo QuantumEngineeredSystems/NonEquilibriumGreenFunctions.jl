@@ -4,6 +4,7 @@ LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 NonEquilibriumGreenFunctions = "d2d351c3-b926-46d4-ad82-4291e517ff0e"
 ParallelTestRunner = "d3525ed8-44d0-4b2c-a655-542cee43accc"
 QuadGK = "1fd47b50-473d-5c70-9696-f719f8f3bcdc"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
@@ -14,4 +15,5 @@ Latexify = "0.16, 0.17"
 LinearAlgebra = "1"
 ParallelTestRunner = "2"
 QuadGK = "2"
+Random = "1"
 Test = "1"

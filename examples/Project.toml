@@ -1,4 +1,5 @@
 [deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 NonEquilibriumGreenFunctions = "d2d351c3-b926-46d4-ad82-4291e517ff0e"
 
 [sources]

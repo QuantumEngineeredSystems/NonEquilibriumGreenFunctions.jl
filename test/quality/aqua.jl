@@ -4,7 +4,7 @@ using NonEquilibriumGreenFunctions, Aqua, Test
     Aqua.test_all(
         NonEquilibriumGreenFunctions;
         ambiguities = false,
-        piracies = false,
+        piracies = true,
         persistent_tasks = false,
     )
 end

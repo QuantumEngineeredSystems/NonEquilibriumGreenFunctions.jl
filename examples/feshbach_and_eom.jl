@@ -6,7 +6,7 @@
 # 1. Deriving and closing the Zubarev equation-of-motion hierarchy for the
 #    single-impurity Anderson model under [`Hartree`](@ref) and [`HubbardI`](@ref)
 #    closures, then verifying causality and the spectral sum rule.
-# 2. Constructing a [`FeshbachResolvent`](@ref) for a three-mode non-Hermitian
+# 2. Constructing a [`FeshbachResolvent`](@ref) for a four-mode non-Hermitian
 #    coupled resonator system, certifying nonlinear poles via the Delves–Lyness
 #    argument principle, and checking unitarity of the Fisher–Lee scattering matrix.
 

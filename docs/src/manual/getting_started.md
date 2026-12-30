@@ -37,7 +37,10 @@ check_conservation(G)
 - [Fermionic operators](fermions.md) introduces [`FermionSpace`](@ref) and anticommutation rules.
 - [Reservoirs and spectral densities](reservoirs.md) covers bosonic baths, fermionic leads, and Matsubara kernels.
 - [Exact Green's-function solvers](solvers.md) details [`ExactQuadratic`](@ref), [`CaldeiraLeggettExact`](@ref), and [`NambuKeldysh`](@ref).
+- [Symbolic equations of motion](eom.md) covers Zubarev Green's-function hierarchies, [`Hartree`](@ref) and [`HubbardI`](@ref) closures, and numeric evaluation.
+- [Feshbach–Schur resolvent projection](feshbach.md) documents [`feshbach_resolvent`](@ref), Delves–Lyness [`certified_poles`](@ref), [`residue`](@ref), and Fisher–Lee [`scattering_matrix`](@ref).
 - [Physical invariant checks](invariants.md) documents automated causality, FDT, KMS, and conservation checks.
+- Worked examples: [Resonant level and Caldeira–Leggett bath](../examples/resonant_level_and_bath.md) and [Symbolic EOM and Feshbach–Schur projection](../examples/feshbach_and_eom.md).
 
 ## Package docstring
 

@@ -14,8 +14,6 @@ import SecondQuantizedAlgebra as SQA
 import KeldyshContraction as KC
 import ExactScalars
 import Symbolics
-import EnumX
-import SpecialFunctions
 import Latexify
 
 using KeldyshContraction:

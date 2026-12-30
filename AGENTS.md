@@ -2,6 +2,10 @@
 
 Expression-first non-equilibrium Green's functions and open-quantum-system solvers in Julia, built directly on `SecondQuantizedAlgebra.jl` and `KeldyshContraction.jl`.
 
+## Git & PR Workflow
+- `main` is locked via repository ruleset (PRs required, squash-only merges, no force pushes, no deletions, `delete_branch_on_merge = true`). Never attempt direct pushes to `main`.
+- Develop every change on a feature or fix branch and open a pull request. Link dependent PR chains with `gh stack link` and merge them with `gh stack merge`.
+
 ## Coding & API Conventions
 - Julia 1.13, Pkg `[workspace]` (`test`, `test/quality`), Runic formatting (`make format`), `typos` spell checking.
 - Concrete field types on every struct (`CheckConcreteStructs` gate); zero `Union{Nothing, T}` in struct fields, function signatures, or return values. Use concrete policy/sentinel types and multiple dispatch.

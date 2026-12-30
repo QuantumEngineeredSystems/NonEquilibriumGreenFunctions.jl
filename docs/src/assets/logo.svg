@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="NonEquilibriumGreenFunctions.jl logo">
+  <!-- Incoming and outgoing dressed double-line propagator legs -->
+  <g stroke="#64748B" stroke-width="6.5" stroke-linecap="round">
+    <line x1="18" y1="112" x2="64" y2="112"/>
+    <line x1="18" y1="128" x2="64" y2="128"/>
+    <line x1="176" y1="112" x2="222" y2="112"/>
+    <line x1="176" y1="128" x2="222" y2="128"/>
+  </g>
+
+  <!-- Upper retarded arc (Blue) & lower advanced arc (Red) -->
+  <path d="M 64 120 A 56 56 0 0 1 176 120" fill="none" stroke="#4063D8" stroke-width="11" stroke-linecap="round"/>
+  <path d="M 176 120 A 56 56 0 0 1 64 120" fill="none" stroke="#CB3C33" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- Internal Keldysh cross-propagator wave (Green) -->
+  <path d="M 88 120 Q 104 92, 120 120 T 152 120" fill="none" stroke="#389826" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Causal arrowheads on upper and lower arcs -->
+  <path d="M 114 51 L 132 64 L 114 77" fill="none" stroke="#4063D8" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 126 163 L 108 176 L 126 189" fill="none" stroke="#CB3C33" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Interaction vertices -->
+  <circle cx="64" cy="120" r="16" fill="#9558B2" stroke="#FFFFFF" stroke-width="4.5"/>
+  <circle cx="176" cy="120" r="16" fill="#389826" stroke="#FFFFFF" stroke-width="4.5"/>
+</svg>

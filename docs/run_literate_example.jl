@@ -15,7 +15,7 @@ end
 Literate.markdown(
     input_file,
     output_dir;
-    flavor = Literate.DocumenterFlavor(),
+    flavor = Literate.DefaultFlavor(),
     config = extra_literate_config,
     execute = true,
 )

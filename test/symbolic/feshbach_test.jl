@@ -1,5 +1,5 @@
 using Test
-using LinearAlgebra: Diagonal, Hermitian, I, LAPACK, eigmax, eigvals, norm
+using LinearAlgebra: Diagonal, Hermitian, I, LAPACK, SingularException, eigmax, eigvals, norm
 using Random: MersenneTwister
 using NonEquilibriumGreenFunctions
 
@@ -317,6 +317,156 @@ using NonEquilibriumGreenFunctions
         @test_throws ArgumentError scattering_matrix(res_lossless, 0.0, [0.4, -0.1])
     end
 
+    @testset "Robustness: degenerate residues, exceptional points, and singular guards" begin
+        @testset "Degenerate simple pole residue (bare and dressed)" begin
+            # Bare diagonal rank-2 identity projector
+            F_bare = ComplexF64[1.0 0.0 0.0; 0.0 1.0 0.0; 0.0 0.0 5.0]
+            res_bare = feshbach_resolvent(F_bare, [1, 2])
+            R_bare = residue(res_bare, 1.0)
+            @test norm(R_bare - Matrix{ComplexF64}(I, 2, 2)) < 1.0e-13
+
+            # Dressed degenerate pole: two identical decoupled sectors mixed by a unitary on P
+            e_p = 0.4 - 0.1im
+            e_q = 3.2 - 0.25im
+            g = 0.65
+            F_deg = ComplexF64[
+                e_p 0.0 g 0.0;
+                0.0 e_p 0.0 g;
+                g 0.0 e_q 0.0;
+                0.0 g 0.0 e_q
+            ]
+            # Mix kept basis so eigenvectors are nontrivial
+            U = ComplexF64[1.0 1.0im; 1.0im 1.0] / sqrt(2.0)
+            T = Matrix{ComplexF64}(I, 4, 4)
+            T[1:2, 1:2] = U
+            F_rot = T * F_deg * adjoint(T)
+
+            res_deg = feshbach_resolvent(F_rot, [1, 2])
+            # Exact dressed pole near e_p from 2x2 block
+            eigs_2x2 = eigvals(ComplexF64[e_p g; g e_q])
+            λ_deg = eigs_2x2[argmin(abs.(eigs_2x2 .- e_p))]
+
+            R_deg = residue(res_deg, λ_deg)
+            rho = 0.2
+            m_nodes = 128
+            cauchy = zeros(ComplexF64, 2, 2)
+            for k in 0:(m_nodes - 1)
+                z = cis(2.0 * π * k / m_nodes)
+                ε = λ_deg + rho * z
+                cauchy .+= (rho * z / m_nodes) .* retarded(res_deg, ε)
+            end
+            @test norm(R_deg - cauchy) < 1.0e-10
+            expected_weight = inv(1.0 + g^2 / (λ_deg - e_q)^2)
+            @test norm(R_deg - expected_weight * Matrix{ComplexF64}(I, 2, 2)) < 1.0e-11
+        end
+
+        @testset "Exceptional point Jordan block throws ArgumentError in residue" begin
+            λ_ep = 1.2 - 0.3im
+            F_ep = ComplexF64[
+                λ_ep 1.0 0.0;
+                0.0 λ_ep 0.0;
+                0.0 0.0 5.0
+            ]
+            res_ep = feshbach_resolvent(F_ep, [1, 2])
+            @test_throws ArgumentError residue(res_ep, λ_ep)
+
+            # Nonlinear EP coupled to eliminated mode (2x2 Jordan block dressed by diagonal Q)
+            F_ep_coupled = ComplexF64[
+                λ_ep 1.0 0.0;
+                0.0 λ_ep 0.2;
+                0.0 0.0 6.0 - 0.2im
+            ]
+            res_ep_coupled = feshbach_resolvent(F_ep_coupled, [1, 2])
+            @test_throws ArgumentError residue(res_ep_coupled, λ_ep)
+        end
+
+        @testset "Diagonal fast-path SingularException consistency" begin
+            F_diag = ComplexF64[
+                0.0 0.2 0.1;
+                0.2 2.0 0.0;
+                0.1 0.0 4.0
+            ]
+            res_ex = feshbach_resolvent(F_diag, [1]; elimination = ExactSchur())
+            res_rep = feshbach_resolvent(F_diag, [1]; elimination = ReplicaFirst(), mediator = [2])
+            res_sb = feshbach_resolvent(F_diag, [1]; elimination = SidebandFirst(), mediator = [2])
+
+            @test_throws SingularException res_ex(4.0)
+            @test_throws SingularException res_ex(2.0)
+            @test_throws SingularException res_rep(4.0)
+            @test_throws SingularException value_and_derivative(res_rep, 4.0)
+            @test_throws SingularException res_sb(2.0)
+            @test_throws SingularException value_and_derivative(res_sb, 2.0)
+        end
+
+        @testset "poles default seed resilience when F_QQ hits bare center ε0" begin
+            # Kept bare center ε0 = (0.0 + 2.0) / 2 = 1.0 coincides exactly with eliminated F[3, 3] = 1.0
+            F_hit = ComplexF64[
+                0.0 - 0.1im 0.15 0.25 0.0;
+                0.15 2.0 - 0.12im 0.2 0.1;
+                0.25 0.2 1.0 0.0;
+                0.0 0.1 0.0 6.0 - 0.3im
+            ]
+            for res_hit in (
+                    feshbach_resolvent(F_hit, [1, 2]),
+                    feshbach_resolvent(F_hit, [1, 2]; elimination = ReplicaFirst(), mediator = [4]),
+                    feshbach_resolvent(F_hit, [1, 2]; elimination = SidebandFirst(), mediator = [3]),
+                )
+                found = poles(res_hit)
+                @test !isempty(found)
+                full_eigs = eigvals(F_hit)
+                for λ in found
+                    @test minimum(abs.(full_eigs .- λ)) < 1.0e-11
+                end
+            end
+        end
+
+        @testset "certified_poles contour-node singularity, pole-zero loophole, polish=false, max_poles" begin
+            # Pole landing directly on a contour node (k = 0: center + radius)
+            F_on_node = ComplexF64[
+                1.0 0.0;
+                0.0 5.0
+            ]
+            res_on_node = feshbach_resolvent(F_on_node, [1])
+            cert_node = certified_poles(res_on_node, 0.0, 1.0; n = 16)
+            @test !cert_node.certified
+            @test isempty(cert_node.poles)
+
+            # Eliminated F_QQ eigenvalue landing directly on a contour node
+            cert_q_node = certified_poles(res_on_node, 4.0, 1.0; n = 16)
+            @test !cert_q_node.certified
+            @test isempty(cert_q_node.poles)
+
+            # Weakly coupled pole-zero pair inside disk (F_QQ eigenvalue inside disk)
+            F_weak = ComplexF64[
+                0.0 - 0.1im 1.0e-5;
+                1.0e-5 3.0 - 0.1im
+            ]
+            res_weak = feshbach_resolvent(F_weak, [1])
+            cert_weak = certified_poles(res_weak, 3.0 - 0.1im, 0.5; n = 64)
+            @test !cert_weak.certified
+
+            # polish = false succeeds on well-resolved disk and checks root residuals
+            F_clean = ComplexF64[
+                -0.2 - 0.1im 0.1 0.2;
+                0.1 0.3 - 0.08im 0.15;
+                0.2 0.15 6.0 - 0.2im
+            ]
+            res_clean = feshbach_resolvent(F_clean, [1, 2])
+            cert_nopolish = certified_poles(res_clean, 0.05 - 0.09im, 1.5; n = 64, polish = false)
+            @test cert_nopolish.certified
+            @test cert_nopolish.count == 2
+            full_clean = sort(filter(z -> real(z) < 3.0, eigvals(F_clean)); by = real)
+            for (zc, ze) in zip(cert_nopolish.poles, full_clean)
+                @test abs(zc - ze) < 1.0e-8
+            end
+
+            # cnt > max_poles throws ArgumentError when winding count is certified
+            @test_throws ArgumentError certified_poles(
+                res_clean, 0.05 - 0.09im, 1.5; n = 64, max_poles = 1
+            )
+        end
+    end
+
     @testset "Symbolic SecondQuantizedAlgebra constructors" begin
         @testset "Fermionic 3-site chain projected onto end sites" begin
             h = FermionSpace(:s1) ⊗ FermionSpace(:s2) ⊗ FermionSpace(:s3)
@@ -348,6 +498,29 @@ using NonEquilibriumGreenFunctions
                 @test norm(res(ε) - M_exact) < 1.0e-13
                 @test norm(retarded(res, ε) - inv(ComplexF64(ε) * I - F_exact)[[1, 3], [1, 3]]) < 1.0e-13
             end
+
+            # Non-Hermitian effective fermionic Hamiltonian (complex damping & non-reciprocal hopping)
+            H_nh = (0.2 - 0.5im * 0.4) * c1' * c1 +
+                (1.5 - 0.5im * 0.6) * c2' * c2 +
+                (-0.4 - 0.5im * 0.3) * c3' * c3 +
+                0.7 * c1' * c2 + 0.4 * c2' * c1 +
+                0.5 * c2' * c3 + 0.8 * c3' * c2
+            res_nh = feshbach_resolvent(H_nh, [c1, c2, c3]; keep = [c1, c3])
+            F_nh_exact = ComplexF64[
+                0.2 - 0.2im 0.7 0.0;
+                0.4 1.5 - 0.3im 0.5;
+                0.0 0.8 -0.4 - 0.15im
+            ]
+            @test norm(res_nh.generator - F_nh_exact) < 1.0e-14
+            for ε in (-0.7 + 0.1im, 0.8 - 0.05im, 2.5)
+                @test norm(
+                    retarded(res_nh, ε) - inv(ComplexF64(ε) * I - F_nh_exact)[[1, 3], [1, 3]]
+                ) < 1.0e-13
+            end
+            # Public Hermitian extractor still rejects non-Hermitian H_nh
+            @test_throws ArgumentError NonEquilibriumGreenFunctions.extract_quadratic_fermion_hamiltonian(
+                H_nh, [c1, c2, c3]
+            )
         end
 
         @testset "Bosonic quadratic Hamiltonian projection" begin

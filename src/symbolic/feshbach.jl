@@ -94,7 +94,9 @@ end
     FeshbachResolvent{E <: AbstractEliminationOrder}
 
 Feshbach-Schur projection of a linear generator matrix ``F`` (Hermitian or non-Hermitian)
-onto a kept index subspace ``P``, defining the energy-dependent effective operator
+onto a kept index subspace ``P``.
+
+Defines the energy-dependent effective operator
 
 ```math
 M(\\varepsilon) = F_{PP} + F_{PQ} (\\varepsilon I - F_{QQ})^{-1} F_{QP}
@@ -231,13 +233,14 @@ The matrix form projects a square matrix `F` onto `kept`. For [`ReplicaFirst`](@
 [`SidebandFirst`](@ref), `mediator` specifies the mediator/sideband subset ``S \\subseteq Q``
 disjoint from `kept`.
 
-The symbolic Hamiltonian form extracts the single-particle matrix from a quadratic fermionic
-or bosonic Hamiltonian `H` in the annihilation-operator basis `ops` after substituting
-`parameter`, then projects onto `keep`.
+The symbolic Hamiltonian form extracts the single-particle matrix from a quadratic
+(Hermitian or non-Hermitian) fermionic or bosonic Hamiltonian `H` in the
+annihilation-operator basis `ops` after substituting `parameter`, then projects onto `keep`.
 
-The `Lindbladian` form extracts the ``2N \\times 2N`` Nambu drift matrix via
-[`extract_nambu_lindbladian`](@ref) in the basis ``[a_1, \\dots, a_N, a_1^\\dagger, \\dots, a_N^\\dagger]``
-and projects onto the Nambu indices corresponding to `keep`.
+The `Lindbladian` form applies to quadratic bosonic `Lindbladian`s: it extracts the
+``2N \\times 2N`` Nambu drift matrix via [`extract_nambu_lindbladian`](@ref) in the basis
+``[a_1, \\dots, a_N, a_1^\\dagger, \\dots, a_N^\\dagger]`` and projects onto the Nambu
+indices corresponding to `keep`.
 
 See also [`FeshbachResolvent`](@ref), [`value_and_derivative`](@ref), [`poles`](@ref).
 """
@@ -385,7 +388,7 @@ function feshbach_resolvent(
     )
     isempty(ops) && throw(ArgumentError("Operator basis `ops` must be non-empty"))
     F = if all(is_fermion_destroy, ops)
-        extract_quadratic_fermion_hamiltonian(H, ops, parameter)
+        extract_quadratic_fermion_matrix(H, ops, parameter; check_hermitian = false)
     elseif all(SQA.is_destroy, ops)
         extract_quadratic_boson_hamiltonian(H, ops, parameter)
     else
@@ -441,6 +444,25 @@ function shifted_block(
         D[j, j] += ε
     end
     return D
+end
+
+function invert_shifted_diagonal(
+        ε::ComplexF64,
+        F::Matrix{ComplexF64},
+        idx::Vector{Int},
+    )::Vector{ComplexF64}
+    m = length(idx)
+    inv_diag = Vector{ComplexF64}(undef, m)
+    tol = 1.0e-15 * max(1.0, abs(ε))
+    @inbounds for i in 1:m
+        r = idx[i]
+        d = ε - F[r, r]
+        if !isfinite(d) || abs(d) <= tol
+            throw(SingularException(r))
+        end
+        inv_diag[i] = inv(d)
+    end
+    return inv_diag
 end
 
 function right_solve(fac, B::Matrix{ComplexF64})::Matrix{ComplexF64}
@@ -512,7 +534,7 @@ function feshbach_eval_with_derivative(
     F_RS = F[R, S]
 
     if is_diagonal_block(F, R)
-        inv_DR = ComplexF64[inv(ε - F[r, r]) for r in R]
+        inv_DR = invert_shifted_diagonal(ε, F, R)
         DR_inv_FRS = inv_DR .* F_RS
         DR_inv_FRP = inv_DR .* F_RP
         Sigma_S = F_SR * DR_inv_FRS
@@ -572,7 +594,7 @@ function feshbach_eval_value(
     F_RS = F[R, S]
 
     if is_diagonal_block(F, R)
-        inv_DR = ComplexF64[inv(ε - F[r, r]) for r in R]
+        inv_DR = invert_shifted_diagonal(ε, F, R)
         DR_inv_FRS = inv_DR .* F_RS
         DR_inv_FRP = inv_DR .* F_RP
         Sigma_S = F_SR * DR_inv_FRS
@@ -606,7 +628,7 @@ function feshbach_eval_with_derivative(
     F_SP = F[S, kept]
 
     if is_diagonal_block(F, S)
-        inv_DS = ComplexF64[inv(ε - F[s, s]) for s in S]
+        inv_DS = invert_shifted_diagonal(ε, F, S)
         DS_inv_FSP = inv_DS .* F_SP
         H_PP = F_PP + F_PS * DS_inv_FSP
 
@@ -680,7 +702,7 @@ function feshbach_eval_value(
     F_SP = F[S, kept]
 
     if is_diagonal_block(F, S)
-        inv_DS = ComplexF64[inv(ε - F[s, s]) for s in S]
+        inv_DS = invert_shifted_diagonal(ε, F, S)
         DS_inv_FSP = inv_DS .* F_SP
         H_PP = F_PP + F_PS * DS_inv_FSP
         isempty(R) && return H_PP
@@ -717,8 +739,10 @@ end
 """
     value_and_derivative(P::FeshbachResolvent, ε::Number) -> NamedTuple{(:value, :derivative), Tuple{Matrix{ComplexF64}, Matrix{ComplexF64}}}
 
-Evaluate both the Feshbach-Schur effective operator ``M(\\varepsilon)`` and its exact energy
-derivative ``M'(\\varepsilon) = -F_{PQ} (\\varepsilon I - F_{QQ})^{-2} F_{QP}`` using the
+Evaluate the Feshbach-Schur effective operator ``M(\\varepsilon)`` and its exact energy
+derivative ``M'(\\varepsilon)``.
+
+Computes ``M'(\\varepsilon) = -F_{PQ} (\\varepsilon I - F_{QQ})^{-2} F_{QP}`` using the
 elimination order stored in `P`.
 
 See also [`FeshbachResolvent`](@ref), [`self_energy`](@ref), [`retarded`](@ref).
@@ -792,22 +816,51 @@ function branch_newton_root(
         method::BranchNewton,
     )::Tuple{ComplexF64, Float64}
     ε = ε0
+    ev = try
+        value_and_derivative(P, ε)
+    catch err
+        err isa SingularException || rethrow()
+        return (ε, Inf)
+    end
+    μ, v, u = feshbach_eigen_branch(ev.value, ε)
+    res = abs(μ - ε)
     for _ in 1:method.maxiter
-        ev = value_and_derivative(P, ε)
-        μ, v, u = feshbach_eigen_branch(ev.value, ε)
-        denom = one(ComplexF64) - (transpose(u) * (ev.derivative * v)) / (transpose(u) * v)
+        uv = transpose(u) * v
+        uv_scale = norm(u) * norm(v)
+        if !isfinite(uv) || abs(uv) <= 1.0e-14 * max(1.0, uv_scale)
+            break
+        end
+        denom = one(ComplexF64) - (transpose(u) * (ev.derivative * v)) / uv
+        if !isfinite(denom) || abs(denom) <= 1.0e-14
+            break
+        end
         step = (ε - μ) / denom
-        isfinite(step) || return (ε, Inf)
+        isfinite(step) || break
         step_mag = abs(step)
         if step_mag > method.max_step
             step *= method.max_step / step_mag
         end
-        ε -= step
-        step_mag < method.tol && break
+        accepted = false
+        for _ in 1:6
+            ε_try = ε - step
+            ev_try = try
+                value_and_derivative(P, ε_try)
+            catch err
+                err isa SingularException || rethrow()
+                step *= 0.5
+                continue
+            end
+            ε = ε_try
+            ev = ev_try
+            accepted = true
+            break
+        end
+        accepted || break
+        μ, v, u = feshbach_eigen_branch(ev.value, ε)
+        res = abs(μ - ε)
+        abs(step) < method.tol && break
     end
-    M = P(ε)
-    μ, _, _ = feshbach_eigen_branch(M, ε)
-    return (ε, abs(μ - ε))
+    return (ε, res)
 end
 
 function solve_poles(
@@ -819,7 +872,19 @@ function solve_poles(
         k = length(P.kept)
         mean_real = sum(real(P.generator[p, p]) for p in P.kept) / k
         ε0 = ComplexF64(mean_real, 0.0)
-        ComplexF64[ComplexF64(s) for s in eigvals(P(ε0))]
+        M0 = try
+            P(ε0)
+        catch err
+            err isa SingularException || rethrow()
+            shift = 1.0e-3 * max(1.0, norm(P.generator))
+            try
+                P(ε0 - im * shift)
+            catch err2
+                err2 isa SingularException || rethrow()
+                P(ε0 + im * shift)
+            end
+        end
+        ComplexF64[ComplexF64(s) for s in eigvals(M0)]
     else
         ComplexF64[ComplexF64(s) for s in seeds]
     end
@@ -841,7 +906,8 @@ Find nonlinear poles ``\\varepsilon`` of the projected resolvent
 ``(\\varepsilon I - M(\\varepsilon))^{-1}`` solving ``\\varepsilon \\in \\sigma(M(\\varepsilon))``.
 
 When `seeds` is empty, initial guesses are taken from the eigenvalues of ``M(\\varepsilon_0)``
-at the mean bare real energy ``\\varepsilon_0 = |P|^{-1} \\sum_{p \\in P} \\operatorname{Re} F_{pp}``.
+at the mean bare real energy ``\\varepsilon_0 = |P|^{-1} \\sum_{p \\in P} \\operatorname{Re} F_{pp}``
+(perturbed slightly off the real axis if an eliminated eigenvalue coincides with ``\\varepsilon_0``).
 Converged roots with residual below `1e-9` are deduplicated within `1e-7` and sorted by
 real part.
 
@@ -855,49 +921,69 @@ function poles(
     return solve_poles(P, method, seeds)
 end
 
-function contour_moments(
+function contour_moments_pair(
         P::FeshbachResolvent,
         center::ComplexF64,
         radius::Float64,
-        m::Int,
+        n::Int,
         num_moments::Int,
-    )::Vector{ComplexF64}
-    acc = zeros(ComplexF64, num_moments)
-    inv_m = inv(Float64(m))
-    two_pi_over_m = 2.0 * Float64(π) * inv_m
-    for idx in 0:(m - 1)
-        z = cis(two_pi_over_m * idx)
+    )::Tuple{Bool, ComplexF64, Vector{ComplexF64}}
+    m2 = 2 * n
+    s2 = zeros(ComplexF64, num_moments)
+    s1_0 = zero(ComplexF64)
+    inv_m2 = inv(Float64(m2))
+    inv_n = inv(Float64(n))
+    step_angle = Float64(π) * inv_n
+    for k in 0:(m2 - 1)
+        z = cis(step_angle * k)
         ε = center + radius * z
-        ev = value_and_derivative(P, ε)
+        ev = try
+            value_and_derivative(P, ε)
+        catch err
+            err isa SingularException || rethrow()
+            return (false, ComplexF64(NaN, NaN), fill(ComplexF64(NaN, NaN), num_moments))
+        end
         A_mat = ε * I - ev.value
+        fac = lu(A_mat; check = false)
+        issuccess(fac) ||
+            return (false, ComplexF64(NaN, NaN), fill(ComplexF64(NaN, NaN), num_moments))
         B_mat = one(ComplexF64) * I - ev.derivative
-        t = tr(lu(A_mat) \ B_mat)
-        w = radius * z * t * inv_m
+        t = tr(fac \ B_mat)
+        isfinite(t) ||
+            return (false, ComplexF64(NaN, NaN), fill(ComplexF64(NaN, NaN), num_moments))
+        w_base = radius * z * t
+        if iseven(k)
+            s1_0 += w_base * inv_n
+        end
+        w2 = w_base * inv_m2
         zk = one(ComplexF64)
         @inbounds for j in 1:num_moments
-            acc[j] += zk * w
+            s2[j] += zk * w2
             zk *= z
         end
     end
-    return acc
+    return (true, s1_0, s2)
 end
 
 """
     certified_poles(P::FeshbachResolvent, center::Number, radius::Real; n = 64, polish = true, max_poles = 7) -> CertifiedPoles
 
-Locate and certify all poles of ``(\\varepsilon I - M(\\varepsilon))^{-1}`` inside the open
-disk ``|\\varepsilon - \\mathrm{center}| < \\mathrm{radius}`` using the Delves-Lyness
-argument principle and Newton's identities.
+Locate and certify all resolvent poles inside an open disk using the Delves-Lyness argument
+principle and Newton's identities.
 
-The contour moments
+Searches the open disk ``|\\varepsilon - \\mathrm{center}| < \\mathrm{radius}`` for poles of
+``(\\varepsilon I - M(\\varepsilon))^{-1}``. The contour moments
 
 ```math
 s_k = \\frac{1}{2\\pi i} \\oint z^k \\operatorname{tr}\\!\\left[(\\varepsilon I - M(\\varepsilon))^{-1} (I - M'(\\varepsilon))\\right] d\\varepsilon
 ```
 
-are evaluated on `n` and `2n` equally spaced trapezoidal nodes with
-``z = (\\varepsilon - \\mathrm{center}) / \\mathrm{radius}``. When `polish` is `true`, each
-companion-matrix root is refined with [`BranchNewton`](@ref).
+are evaluated on `2n` equally spaced trapezoidal nodes with
+``z = (\\varepsilon - \\mathrm{center}) / \\mathrm{radius}``, reusing the `n` even nodes for
+the doubling error estimate. Certification requires ``M(\\varepsilon)`` to be analytic on the
+closed disk (no eigenvalue of ``F_{QQ}`` inside or on the contour). When `polish` is `true`,
+each companion-matrix root is refined with [`BranchNewton`](@ref). Throws an `ArgumentError`
+if the certified winding count exceeds `max_poles`.
 
 See also [`CertifiedPoles`](@ref), [`poles`](@ref), [`BranchNewton`](@ref).
 """
@@ -921,18 +1007,27 @@ function certified_poles(
         ArgumentError("max_poles must be at least 1, got $max_poles"),
     )
 
+    q_eigs = if isempty(P.eliminated)
+        ComplexF64[]
+    else
+        eigvals(P.generator[P.eliminated, P.eliminated])
+    end
+    has_interior_q_pole = any(q -> abs(q - c) <= ρ * (1.0 + 1.0e-9), q_eigs)
+
     num_moments = max_poles + 2
-    s1 = contour_moments(P, c, ρ, n, num_moments)
-    s2 = contour_moments(P, c, ρ, 2 * n, num_moments)
+    quad_ok, s1_0, s2 = contour_moments_pair(P, c, ρ, n, num_moments)
+    if !quad_ok || !isfinite(s2[1]) || !isfinite(s1_0) || abs(real(s2[1])) > 1.0e15
+        return CertifiedPoles(ComplexF64[], 0, Inf, Inf, false)
+    end
     cnt = round(Int, real(s2[1]))
     ierr = abs(s2[1] - cnt)
-    derr = abs(s2[1] - s1[1])
+    derr = abs(s2[1] - s1_0)
 
     if cnt < 0
         return CertifiedPoles(ComplexF64[], cnt, ierr, derr, false)
     end
     if cnt > max_poles
-        if ierr < 1.0e-6 && derr < 1.0e-6
+        if ierr < 1.0e-6 && derr < 1.0e-6 && !has_interior_q_pole
             throw(
                 ArgumentError(
                     "Winding count $cnt exceeds max_poles = $max_poles; shrink radius or increase max_poles",
@@ -942,7 +1037,7 @@ function certified_poles(
         return CertifiedPoles(ComplexF64[], cnt, ierr, derr, false)
     end
 
-    ok = (ierr < 1.0e-6) && (derr < 1.0e-6)
+    ok = (ierr < 1.0e-6) && (derr < 1.0e-6) && !has_interior_q_pole
     if cnt == 0
         if any(j -> abs(s2[j]) >= 1.0e-6, 2:num_moments)
             ok = false
@@ -984,18 +1079,37 @@ function certified_poles(
             end
         end
     else
+        res_tol = 1.0e-6 * max(1.0, ρ)
         for r in roots
-            abs(r - c) < ρ || (ok = false)
+            if !(abs(r - c) < ρ)
+                ok = false
+                continue
+            end
+            M_r = try
+                P(r)
+            catch err
+                err isa SingularException || rethrow()
+                ok = false
+                continue
+            end
+            min_res = minimum(abs(w - r) for w in eigvals(M_r))
+            if !(isfinite(min_res) && min_res < res_tol)
+                ok = false
+            end
         end
     end
 
     if ok
-        s_check = zero(ComplexF64)
-        for r in roots
-            s_check += ((r - c) / ρ)^(cnt + 1)
-        end
-        if abs(s2[cnt + 2] - s_check) >= 1.0e-4
-            ok = false
+        for j in (cnt + 2):num_moments
+            k_pow = j - 1
+            s_check = zero(ComplexF64)
+            for r in roots
+                s_check += ((r - c) / ρ)^k_pow
+            end
+            if abs(s2[j] - s_check) >= 1.0e-4
+                ok = false
+                break
+            end
         end
     end
 
@@ -1004,40 +1118,143 @@ function certified_poles(
 end
 
 """
-    residue(P::FeshbachResolvent, λ::Number) -> Matrix{ComplexF64}
+    residue(P::FeshbachResolvent, λ::Number; tol = 1.0e-8) -> Matrix{ComplexF64}
 
-Compute the biorthogonal spectral residue matrix of the projected resolvent
-``(\\varepsilon I - M(\\varepsilon))^{-1}`` at a simple pole ``\\lambda``,
+Compute the biorthogonal spectral residue matrix of ``(\\varepsilon I - M(\\varepsilon))^{-1}``
+at a simple (possibly degenerate) pole ``\\lambda``.
+
+For a non-degenerate pole,
 
 ```math
 \\operatorname{Res}_{\\varepsilon = \\lambda} (\\varepsilon I - M(\\varepsilon))^{-1} =
 \\frac{v u^T}{u^T (I - M'(\\lambda)) v},
 ```
 
-where ``M(\\lambda) v = \\mu v`` and ``u^T M(\\lambda) = \\mu u^T`` are the right and
-transpose-left eigenvectors of the eigenvalue branch closest to ``\\lambda``.
+where ``M(\\lambda) v = \\mu v`` and ``u^T M(\\lambda) = \\mu u^T``. When ``m \\ge 2``
+eigenvalues of ``M(\\lambda)`` lie within `tol * max(1, norm(M(λ)))` of ``\\lambda``, the
+full rank-``m`` residue ``V (U (I - M'(\\lambda)) V)^{-1} U`` is returned. Throws an
+`ArgumentError` at an exceptional point or defective eigenvalue where the biorthogonal
+pairing or derivative normalization is singular.
 
 See also [`poles`](@ref), [`certified_poles`](@ref), [`retarded`](@ref).
 """
-function residue(P::FeshbachResolvent, λ::Number)::Matrix{ComplexF64}
+function residue(P::FeshbachResolvent, λ::Number; tol::Real = 1.0e-8)::Matrix{ComplexF64}
+    tol_f = Float64(tol)
+    (isfinite(tol_f) && tol_f > 0.0) || throw(
+        ArgumentError("Residue degeneracy tolerance must be finite and positive, got $tol"),
+    )
     z = ComplexF64(λ)
     ev = value_and_derivative(P, z)
-    _, v, u = feshbach_eigen_branch(ev.value, z)
-    nrm = transpose(u) * (v - ev.derivative * v)
-    return (v * transpose(u)) ./ nrm
+    M = ev.value
+    dM = ev.derivative
+    k = size(M, 1)
+    if k == 1
+        nrm = one(ComplexF64) - dM[1, 1]
+        if !isfinite(nrm) || abs(nrm) <= 1.0e-12
+            throw(
+                ArgumentError(
+                    "Cannot compute simple-pole residue at an exceptional point or defective eigenvalue λ=$λ",
+                ),
+            )
+        end
+        return fill(inv(nrm), 1, 1)
+    end
+
+    F_r = eigen(M)
+    w = F_r.values
+    VR = F_r.vectors
+    thresh = tol_f * max(1.0, norm(M))
+    idx_r = Int[j for j in eachindex(w) if abs(w[j] - z) <= thresh]
+    if isempty(idx_r)
+        best_i = 1
+        best_d = abs(w[1] - z)
+        @inbounds for j in 2:length(w)
+            d = abs(w[j] - z)
+            if d < best_d
+                best_d = d
+                best_i = j
+            end
+        end
+        push!(idx_r, best_i)
+    end
+
+    m = length(idx_r)
+    F_l = eigen(Matrix(transpose(M)))
+    wl = F_l.values
+    VL = F_l.vectors
+
+    if m == 1
+        best_i = idx_r[1]
+        v = VR[:, best_i]
+        target = w[best_i]
+        best_l = 1
+        best_dl = abs(wl[1] - target)
+        @inbounds for j in 2:length(wl)
+            d = abs(wl[j] - target)
+            if d < best_dl
+                best_dl = d
+                best_l = j
+            end
+        end
+        u = VL[:, best_l]
+        uv = transpose(u) * v
+        uv_scale = norm(u) * norm(v)
+        nrm = transpose(u) * (v - dM * v)
+        if !isfinite(uv) || !isfinite(nrm) ||
+                abs(uv) <= 1.0e-12 * uv_scale ||
+                abs(nrm) <= 1.0e-12 * uv_scale
+            throw(
+                ArgumentError(
+                    "Cannot compute simple-pole residue at an exceptional point or defective eigenvalue λ=$λ",
+                ),
+            )
+        end
+        return (v * transpose(u)) ./ nrm
+    end
+
+    V_deg = VR[:, idx_r]
+    l_dists = Float64[abs(wlj - z) for wlj in wl]
+    idx_l = sortperm(l_dists)[1:m]
+    U_deg = Matrix(transpose(VL[:, idx_l]))
+
+    G = U_deg * V_deg
+    sv_G = svdvals(G)
+    if isempty(sv_G) || !all(isfinite, sv_G) || sv_G[end] <= 1.0e-10 * max(1.0, sv_G[1])
+        throw(
+            ArgumentError(
+                "Cannot compute simple-pole residue at an exceptional point or defective eigenvalue λ=$λ",
+            ),
+        )
+    end
+
+    B = U_deg * (V_deg - dM * V_deg)
+    sv_B = svdvals(B)
+    if isempty(sv_B) || !all(isfinite, sv_B) || sv_B[end] <= 1.0e-10 * max(1.0, sv_B[1])
+        throw(
+            ArgumentError(
+                "Cannot compute simple-pole residue at an exceptional point or defective eigenvalue λ=$λ",
+            ),
+        )
+    end
+
+    return V_deg * (B \ U_deg)
 end
 
 """
     scattering_matrix(P::FeshbachResolvent, ε::Number, port_widths::AbstractVector{<:Real}) -> Matrix{ComplexF64}
 
-Evaluate the Fisher-Lee scattering matrix on the kept modes at frequency `ε`,
+Evaluate the Fisher-Lee scattering matrix on the kept modes at frequency `ε`.
+
+Computes
 
 ```math
 S(\\varepsilon) = I - i W G_P^R(\\varepsilon) W, \\qquad W = \\operatorname{diag}(\\sqrt{\\gamma_e}),
 ```
 
 where `port_widths` gives the non-negative external port coupling widths ``\\gamma_e`` for
-each kept index in `P.kept`.
+each kept index in `P.kept`. For Fisher-Lee unitarity ``S(\\varepsilon)^\\dagger S(\\varepsilon) = I``,
+the radiative port damping ``-\\tfrac{i}{2}\\gamma_j`` must already be included in the kept
+diagonal entries `P.generator[P.kept[j], P.kept[j]]` (with no additional intrinsic loss or gain).
 
 See also [`retarded`](@ref), [`FeshbachResolvent`](@ref).
 """

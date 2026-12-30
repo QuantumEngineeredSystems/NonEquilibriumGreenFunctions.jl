@@ -121,6 +121,7 @@ export AbstractClosureMethod,
     AbstractLesserClosure,
     EquilibriumKMS,
     NgAnsatz,
+    LeadSelfEnergyTerm,
     GreensEquation,
     GreensEquations,
     HierarchyReport,
@@ -159,7 +160,10 @@ include("solvers/extraction.jl")
 include("solvers/exact_quadratic.jl")
 include("solvers/caldeira_leggett.jl")
 include("solvers/nambu_keldysh.jl")
-include("symbolic/greens_eom.jl")
+include("symbolic/eom_hierarchy.jl")
+include("symbolic/eom_closures.jl")
+include("symbolic/eom_solver.jl")
+include("symbolic/eom_display.jl")
 include("symbolic/feshbach.jl")
 
 @setup_workload begin

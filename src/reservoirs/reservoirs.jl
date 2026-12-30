@@ -137,10 +137,12 @@ normalize_bias(mu::Real) = StaticBias(float(mu))
 """
     FermionLead(name::Symbol, ops, spectrum::AbstractSpectralDensity; temperature::Real, chemical_potential = 0.0)
 
-Fermionic reservoir identified by `name`, coupled to one or more system
-annihilation operators `ops` (normalized to a concrete `Tuple`), with spectral
-density `spectrum`, temperature `temperature >= 0`, and chemical-potential bias
-policy `chemical_potential` (real values are wrapped in [`StaticBias`](@ref)).
+Fermionic reservoir identified by `name`, coupled to system annihilation operators `ops`
+with spectral density `spectrum`.
+
+`ops` is normalized to a concrete `Tuple`, `temperature >= 0` sets the lead temperature,
+and `chemical_potential` specifies the bias policy (real values are wrapped in
+[`StaticBias`](@ref)).
 """
 struct FermionLead{O <: Tuple, S <: AbstractSpectralDensity, T <: Real, B <: AbstractBiasPolicy} <: AbstractReservoir
     name::Symbol

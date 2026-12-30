@@ -116,17 +116,27 @@ end
 """
     extract_quadratic_fermion_hamiltonian(H, operators, parameter = Dict{Any, Any}()) -> Matrix{ComplexF64}
 
-Substitute `parameter` into the symbolic Hamiltonian `H` and extract the Hermitian
-single-particle matrix `h` in the fermionic annihilation basis `operators = [c_1, ..., c_N]`
-satisfying `H = sum(h[i, j] * c_i' * c_j) + const`.
+Extract the Hermitian single-particle matrix `h` from a quadratic symbolic fermionic
+Hamiltonian `H` after substituting `parameter`.
 
-Pure scalar constant terms are ignored. Linear, anomalous pairing (`c_i' * c_j'` or
-`c_i * c_j`), interacting (`degree > 2`), and non-Hermitian terms throw an `ArgumentError`.
+In the annihilation basis `operators = [c_1, ..., c_N]`, the returned matrix satisfies
+`H = sum(h[i, j] * c_i' * c_j) + const`. Pure scalar constant terms are ignored. Linear,
+anomalous pairing (`c_i' * c_j'` or `c_i * c_j`), interacting (`degree > 2`), and
+non-Hermitian terms throw an `ArgumentError`.
 """
 function extract_quadratic_fermion_hamiltonian(
         H,
         operators::Union{Tuple, AbstractVector},
         parameter = Dict{Any, Any}(),
+    )::Matrix{ComplexF64}
+    return extract_quadratic_fermion_matrix(H, operators, parameter; check_hermitian = true)
+end
+
+function extract_quadratic_fermion_matrix(
+        H,
+        operators::Union{Tuple, AbstractVector},
+        parameter = Dict{Any, Any}();
+        check_hermitian::Bool = true,
     )::Matrix{ComplexF64}
     n = length(operators)
     n >= 1 || throw(ArgumentError("Fermionic operator basis must be non-empty"))
@@ -208,14 +218,17 @@ function extract_quadratic_fermion_hamiltonian(
         end
     end
 
-    herm_err = norm(h - adjoint(h))
-    scale = max(1.0, norm(h))
-    herm_err <= 1.0e-10 * scale || throw(
-        ArgumentError(
-            "Extracted fermionic single-particle Hamiltonian is not Hermitian (||h - h'|| = $herm_err)",
-        ),
-    )
-    return 0.5 .* (h .+ Matrix(adjoint(h)))
+    if check_hermitian
+        herm_err = norm(h - adjoint(h))
+        scale = max(1.0, norm(h))
+        herm_err <= 1.0e-10 * scale || throw(
+            ArgumentError(
+                "Extracted fermionic single-particle Hamiltonian is not Hermitian (||h - h'|| = $herm_err)",
+            ),
+        )
+        return 0.5 .* (h .+ Matrix(adjoint(h)))
+    end
+    return h
 end
 
 function verify_hermitian_expression(H_sub::SQA.QAdd, parameter, scale::Float64)
@@ -522,10 +535,11 @@ end
     extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}()) -> Float64
 
 Extract the bare harmonic frequency `ω0 > 0` from a single-mode harmonic oscillator
-Hamiltonian `H` written either in Fock form (`ω0 * a' * a + const`) or in canonical
-phase-space form (`(1/2) * ω0 * (x^2 + p^2)` or `(1/2) * p^2 + (1/2) * ω0^2 * x^2`).
+Hamiltonian `H`.
 
-Throws an `ArgumentError` on anharmonic terms (such as `x^4` or `a'^2 * a^2`), multi-mode
+Supports Fock form (`ω0 * a' * a + const`) and canonical phase-space form
+(`(1/2) * ω0 * (x^2 + p^2)` or `(1/2) * p^2 + (1/2) * ω0^2 * x^2`). Throws an
+`ArgumentError` on anharmonic terms (such as `x^4` or `a'^2 * a^2`), multi-mode
 Hamiltonians, squeezing terms, non-Hermitian Hamiltonians, or non-positive frequencies.
 """
 function extract_harmonic_frequency(H, op, parameter = Dict{Any, Any}())::Float64

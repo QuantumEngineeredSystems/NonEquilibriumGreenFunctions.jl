@@ -20,6 +20,11 @@ equivalent elimination orders ([`ExactSchur`](@ref), [`ReplicaFirst`](@ref), and
 Delves–Lyness contour certification ([`certified_poles`](@ref)), biorthogonal pole residues
 ([`residue`](@ref)), and Fisher–Lee port scattering matrices ([`scattering_matrix`](@ref)).
 
+For Fisher–Lee scattering unitarity ``S(\varepsilon)^\dagger S(\varepsilon) = I``, the
+radiative port damping terms ``-\tfrac{i}{2}\gamma_j`` corresponding to `port_widths[j]`
+must already be included in the kept diagonal entries ``F_{P_j, P_j}`` of the generator,
+with no additional intrinsic loss or gain.
+
 ## Constructing and evaluating projections
 
 ```@docs

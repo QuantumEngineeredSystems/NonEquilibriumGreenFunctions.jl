@@ -24,7 +24,19 @@ using KeldyshContraction:
     check_conservation,
     check_invariants
 using LinearAlgebra:
-    Diagonal, Hermitian, I, eigen, eigmin, eigvals, issuccess, lu, norm, sylvester, tr
+    Diagonal,
+    Hermitian,
+    I,
+    SingularException,
+    eigen,
+    eigmin,
+    eigvals,
+    issuccess,
+    lu,
+    norm,
+    svdvals,
+    sylvester,
+    tr
 using PrecompileTools: @compile_workload, @setup_workload
 using QuadGK: quadgk
 

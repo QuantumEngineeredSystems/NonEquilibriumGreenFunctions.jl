@@ -9,9 +9,10 @@ abstract type AbstractSpectralDensity end
 """
     WideBand(gamma::Real)
 
-Frequency-independent wide-band spectral density with constant level width
-`gamma >= 0`, giving `spectral_density(spec, ω) = gamma` and causal retarded
-hybridization `hybridization_retarded(spec, ω) = -im * gamma / 2`.
+Frequency-independent wide-band spectral density with constant level width `gamma >= 0`.
+
+Gives `spectral_density(spec, ω) = gamma` and causal retarded hybridization
+`hybridization_retarded(spec, ω) = -im * gamma / 2`.
 """
 struct WideBand{T <: Real} <: AbstractSpectralDensity
     gamma::T

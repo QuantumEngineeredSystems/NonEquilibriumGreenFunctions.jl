@@ -44,7 +44,7 @@ makedocs(;
     modules = [NonEquilibriumGreenFunctions],
     format = Documenter.HTML(;
         canonical = "https://quantumengineeredsystems.github.io/NonEquilibriumGreenFunctions.jl",
-        assets = [asset("assets/logo.svg"; class = :ico, islocal = true)],
+        assets = [asset("assets/favicon.ico"; class = :ico, islocal = true)],
     ),
     pages = pages,
     plugins = [bib, CodeBlocks(), LandingPage(), links],

@@ -1,0 +1,557 @@
+"""
+    AbstractClosureMethod
+
+Abstract supertype for closure and decoupling policies applied to a symbolic Zubarev
+Green's-function hierarchy via [`close_equations`](@ref).
+
+Concrete subtypes are [`ExactClosure`](@ref), [`Hartree`](@ref), [`HubbardI`](@ref),
+and [`DecouplingRule`](@ref).
+"""
+abstract type AbstractClosureMethod end
+
+"""
+    ExactClosure() <: AbstractClosureMethod
+
+Closure policy requiring the symbolic equation-of-motion hierarchy to close without
+approximations.
+
+Calling [`close_equations`](@ref) with `ExactClosure()` throws an `ArgumentError` if any
+untracked open operators or unclosed composite bath couplings remain.
+"""
+struct ExactClosure <: AbstractClosureMethod end
+
+"""
+    Hartree() <: AbstractClosureMethod
+
+Hartree-Fock mean-field closure policy for fermionic hierarchies.
+
+Truncates tracked equations to single-particle operators and Wick-contracts untracked
+three-operator fermionic terms onto tracked operators weighted by symbolic expectation
+values `SecondQuantizedAlgebra.average(...)`. Remaining uncontractable terms are recorded
+in `dropped_terms`.
+"""
+struct Hartree <: AbstractClosureMethod end
+
+"""
+    HubbardI() <: AbstractClosureMethod
+
+Hubbard-I atomic-limit closure policy for interacting fermionic hierarchies.
+
+Preserves equations up to second order (single-particle and density-assisted propagators),
+applies atomic-limit lead self-energy decoupling to composite bath-coupled propagators,
+and Wick-contracts remaining higher-order open terms onto tracked operators with exact
+disconnected cumulant subtraction. Requires `order >= 2` when composite open terms are
+present.
+"""
+struct HubbardI <: AbstractClosureMethod end
+
+"""
+    DecouplingRule(rule) <: AbstractClosureMethod
+
+Custom decoupling closure policy wrapping a callable `rule(term, coeff, tracked)`.
+
+Each untracked operator term `term` with coefficient `coeff` is mapped by `rule` to an
+iterable of replacement pairs `replacement_op => replacement_coeff`.
+"""
+struct DecouplingRule{F} <: AbstractClosureMethod
+    rule::F
+end
+
+"""
+    AbstractLesserClosure
+
+Abstract supertype for lesser Green's-function reconstruction policies used by
+[`EOMGreensSolution`](@ref).
+
+Concrete subtypes are [`EquilibriumKMS`](@ref) and [`NgAnsatz`](@ref).
+"""
+abstract type AbstractLesserClosure end
+
+"""
+    EquilibriumKMS() <: AbstractLesserClosure
+
+Equilibrium fluctuation-dissipation lesser closure reconstructing `G^<(ω)` from `G^R(ω)`.
+
+Uses the shared lead temperature and chemical potential: `-f(ω, ±μ, T) * (G^R(ω) - G^A(ω))`
+for fermionic propagators (with `+μ` for particle channels and `-μ` for hole channels) and
+`bose_distribution(ω, T) * (G^R(ω) - G^A(ω))` for bosonic propagators.
+"""
+struct EquilibriumKMS <: AbstractLesserClosure end
+
+"""
+    NgAnsatz() <: AbstractLesserClosure
+
+Non-equilibrium lesser closure for fermionic multi-lead hierarchies.
+
+For exact closed single-particle hierarchies, evaluates the exact Keldysh lesser formula
+`[M(ω)^{-1} Σ^<(ω) M(ω)^{-†}]_{1,1}`. For interacting hierarchies with proportional
+single-orbital lead couplings, computes `f_eff(ω)` from the leads coupled to that orbital
+and evaluates `G^<(ω) = -f_eff(ω) * (G^R(ω) - G^A(ω))`. Throws an `ArgumentError` on
+interacting multi-orbital hierarchies with non-proportional lead couplings.
+"""
+struct NgAnsatz <: AbstractLesserClosure end
+
+"""
+    LeadSelfEnergyTerm{A}
+
+Symbolic lead self-energy insertion attached to a [`GreensEquation`](@ref).
+
+# Fields
+- `lead_index::Int`: 1-based index into `eqs.leads`.
+- `op::SQA.QTerm{A}`: tracked operator monomial `op` appearing in `⟨⟨op; B⟩⟩_ω`.
+- `is_hole::Bool`: `false` for particle-channel `+Σ_α^R(ω)` and `true` for hole-channel
+  `-Σ_α^A(-ω) = -conj(Σ_α^R(-ω))`.
+"""
+struct LeadSelfEnergyTerm{A}
+    lead_index::Int
+    op::SQA.QTerm{A}
+    is_hole::Bool
+end
+
+"""
+    GreensEquation{A}
+
+Single symbolic Zubarev equation of motion for a tracked operator monomial `lhs_op` in
+algebra `A`.
+
+Represents
+
+    ω ⟨⟨A_k; B⟩⟩_ω = ⟨[A_k, B]_η⟩ + ⟨⟨[A_k, H]_-; B⟩⟩_ω + ∑_α Σ_α(ω) ⟨⟨op; B⟩⟩_ω.
+
+# Fields
+- `lhs_op::SQA.QTerm{A}`: tracked operator `A_k` on the left-hand side.
+- `inhomogeneous::SQA.QAdd{A}`: exact graded commutator `[A_k, B]_η = A_k * B + η * B * A_k`.
+- `rhs_terms::Vector{Pair{SQA.QTerm{A}, SQA.Coeff}}`: right-hand-side operator terms and
+  exact symbolic coefficients from `[A_k, H]_-` (plus decoupled terms after closure).
+- `self_energy_terms::Vector{LeadSelfEnergyTerm{A}}`: lead self-energy insertions on this
+  equation.
+- `dropped_terms::Vector{Pair{SQA.QTerm{A}, SQA.Coeff}}`: terms truncated or decoupled
+  during closure.
+"""
+struct GreensEquation{A}
+    lhs_op::SQA.QTerm{A}
+    inhomogeneous::SQA.QAdd{A}
+    rhs_terms::Vector{Pair{SQA.QTerm{A}, SQA.Coeff}}
+    self_energy_terms::Vector{LeadSelfEnergyTerm{A}}
+    dropped_terms::Vector{Pair{SQA.QTerm{A}, SQA.Coeff}}
+end
+
+"""
+    GreensEquations{A, L <: Tuple, M <: AbstractClosureMethod}
+
+Symbolic Zubarev Green's-function equation-of-motion hierarchy generated by
+[`greens_equations`](@ref) and optionally closed by [`close_equations`](@ref).
+
+# Fields
+- `target::SQA.QAdd{A}`: right operator `B` in `⟨⟨A_k; B⟩⟩_ω`.
+- `root_coeff::SQA.Coeff`: scalar prefactor on the root left operator `A`.
+- `statistics::Int`: grading sign `+1` for fermionic anticommutators or `-1` for bosonic
+  commutators.
+- `order::Int`: expansion depth in hierarchy layers.
+- `tracked::Vector{SQA.QTerm{A}}`: ordered list of tracked left operators `A_k`.
+- `equations::Vector{GreensEquation{A}}`: one [`GreensEquation`](@ref) per tracked operator.
+- `open_terms::Vector{SQA.QTerm{A}}`: distinct right-hand-side operators not in `tracked`.
+- `unclosed_bath_terms::Vector{SQA.QTerm{A}}`: tracked composite operators coupled to one
+  or more leads whose bath commutator requires an approximate closure.
+- `leads::L`: tuple of coupled [`FermionLead`](@ref) reservoirs.
+- `closure::M`: closure policy attached to the hierarchy.
+"""
+struct GreensEquations{A, L <: Tuple, M <: AbstractClosureMethod}
+    target::SQA.QAdd{A}
+    root_coeff::SQA.Coeff
+    statistics::Int
+    order::Int
+    tracked::Vector{SQA.QTerm{A}}
+    equations::Vector{GreensEquation{A}}
+    open_terms::Vector{SQA.QTerm{A}}
+    unclosed_bath_terms::Vector{SQA.QTerm{A}}
+    leads::L
+    closure::M
+end
+
+"""
+    HierarchyReport{A}
+
+Diagnostic summary of a [`GreensEquations`](@ref) hierarchy returned by
+[`hierarchy_report`](@ref).
+
+# Fields
+- `n_equations::Int`: number of tracked equations in the hierarchy.
+- `n_open_terms::Int`: number of remaining unclosed right-hand-side operators.
+- `n_unclosed_bath_terms::Int`: number of composite tracked operators with unclosed lead
+  couplings.
+- `is_closed::Bool`: `true` when both `n_open_terms == 0` and `n_unclosed_bath_terms == 0`.
+- `statistics::Int`: grading sign (`+1` fermionic, `-1` bosonic).
+- `order::Int`: hierarchy expansion order.
+- `closure_name::String`: name of the closure policy applied to the hierarchy.
+- `tracked::Vector{SQA.QTerm{A}}`: tracked operator monomials.
+- `open_terms::Vector{SQA.QTerm{A}}`: unclosed operator monomials.
+- `unclosed_bath_terms::Vector{SQA.QTerm{A}}`: tracked composite operators with unclosed
+  lead couplings.
+- `n_self_energy_terms::Int`: total count of lead self-energy entries across all equations.
+- `n_dropped_terms::Int`: total count of dropped or decoupled terms across all equations.
+"""
+struct HierarchyReport{A}
+    n_equations::Int
+    n_open_terms::Int
+    n_unclosed_bath_terms::Int
+    is_closed::Bool
+    statistics::Int
+    order::Int
+    closure_name::String
+    tracked::Vector{SQA.QTerm{A}}
+    open_terms::Vector{SQA.QTerm{A}}
+    unclosed_bath_terms::Vector{SQA.QTerm{A}}
+    n_self_energy_terms::Int
+    n_dropped_terms::Int
+end
+
+closure_name(::ExactClosure) = "ExactClosure"
+closure_name(::Hartree) = "Hartree"
+closure_name(::HubbardI) = "HubbardI"
+closure_name(::DecouplingRule) = "DecouplingRule"
+closure_name(method::AbstractClosureMethod) = string(nameof(typeof(method)))
+
+normalize_eom_leads(leads::Tuple{}) = leads
+normalize_eom_leads(lead::FermionLead) = (lead,)
+normalize_eom_leads(leads::Tuple{Vararg{FermionLead}}) = leads
+normalize_eom_leads(leads::AbstractVector{<:FermionLead}) = Tuple(leads)
+function normalize_eom_leads(leads)
+    throw(
+        ArgumentError(
+            "greens_equations expects `()`, a FermionLead, or a tuple/vector of FermionLead reservoirs, got $(typeof(leads))",
+        ),
+    )
+end
+
+normalize_operator_input(op::SQA.Op) = +op
+normalize_operator_input(expr::SQA.QAdd) = expr
+function normalize_operator_input(x)
+    throw(
+        ArgumentError(
+            "greens_equations expects a SecondQuantizedAlgebra Op or QAdd operator expression, got $(typeof(x))",
+        ),
+    )
+end
+
+normalize_hamiltonian_input(op::SQA.Op) = +op
+normalize_hamiltonian_input(expr::SQA.QAdd) = expr
+normalize_hamiltonian_input(x::Number) = SQA.Coeff(x) * one(SQA.QAdd{SQA.BuiltinAlgebras})
+function normalize_hamiltonian_input(x)
+    throw(
+        ArgumentError(
+            "greens_equations expects a SecondQuantizedAlgebra Op, QAdd, or scalar Hamiltonian, got $(typeof(x))",
+        ),
+    )
+end
+
+function term_to_qadd(term::SQA.QTerm{A})::SQA.QAdd{A} where {A}
+    return SQA.QAdd(Dict{SQA.QTerm{A}, SQA.Coeff}(term => one(SQA.Coeff)), SQA.Index[])
+end
+
+function op_to_term(op::SQA.Op{A})::SQA.QTerm{A} where {A}
+    return first(first(+op))
+end
+
+function algebra_type_is_odd(::Type{SQA.BuiltinAlgebras}, ::SQA.Op)::Bool
+    return false
+end
+
+function algebra_type_is_odd(::Type{FermionAlgebra}, op::SQA.Op)::Bool
+    return SQA.is_odd(FermionAlgebra(), op)
+end
+
+function algebra_type_is_odd(::Type{U}, op::SQA.Op)::Bool where {U}
+    if U isa Union
+        return algebra_type_is_odd(U.a, op) || algebra_type_is_odd(U.b, op)
+    end
+    if U <: SQA.OpAlgebra
+        alg_code = SQA.optype(op).code >> 8
+        return SQA.algebra_id(U) == alg_code && SQA.is_odd(U(), op)
+    end
+    return false
+end
+
+function operator_is_odd(op::SQA.Op)::Bool
+    (is_fermion_destroy(op) || is_fermion_create(op)) && return true
+    return algebra_type_is_odd(SQA.algebras(op), op)
+end
+
+function term_is_odd_parity(term::SQA.QTerm)::Bool
+    odd_count = 0
+    for op in term.ops
+        operator_is_odd(op) && (odd_count += 1)
+    end
+    return isodd(odd_count)
+end
+
+function infer_statistics(left_term::SQA.QTerm, right_expr::SQA.QAdd)::Int
+    left_odd = term_is_odd_parity(left_term)
+    left_odd || return -1
+    iszero(right_expr) && return -1
+    for (term, coeff) in right_expr
+        iszero(coeff) && continue
+        term_is_odd_parity(term) || return -1
+    end
+    return 1
+end
+
+function extract_rhs_pairs(
+        expr::SQA.QAdd{A},
+        statistics::Int,
+    )::Vector{Pair{SQA.QTerm{A}, SQA.Coeff}} where {A}
+    pairs = Pair{SQA.QTerm{A}, SQA.Coeff}[]
+    for single in SQA.sorted_arguments(expr)
+        term, coeff = first(single)
+        iszero(coeff) && continue
+        if statistics == -1 && isempty(term.ops)
+            continue
+        end
+        push!(pairs, term => coeff)
+    end
+    return pairs
+end
+
+function lead_couples_to_op(lead::FermionLead, op::SQA.Op)::Bool
+    if is_fermion_destroy(op)
+        return op in coupling_operators(lead)
+    elseif is_fermion_create(op)
+        return adjoint(op) in coupling_operators(lead)
+    end
+    return false
+end
+
+function term_has_lead_coupling(term::SQA.QTerm, leads::Tuple)::Bool
+    isempty(leads) && return false
+    isempty(term.ops) && return false
+    for op in term.ops
+        for lead in leads
+            lead_couples_to_op(lead, op) && return true
+        end
+    end
+    return false
+end
+
+function find_unpaired_fermion_op(term::SQA.QTerm)::Tuple{Bool, Bool, Int}
+    ops = term.ops
+    isempty(ops) && return (false, false, 0)
+    for op in ops
+        (is_fermion_destroy(op) || is_fermion_create(op)) || return (false, false, 0)
+    end
+    unpaired_idx = 0
+    unpaired_count = 0
+    @inbounds for i in eachindex(ops)
+        op = ops[i]
+        partner = adjoint(op)
+        has_partner = false
+        for j in eachindex(ops)
+            if j != i && ops[j] == partner
+                has_partner = true
+                break
+            end
+        end
+        if !has_partner
+            unpaired_count += 1
+            unpaired_idx = i
+        end
+    end
+    unpaired_count == 1 || return (false, false, 0)
+    is_hole = is_fermion_create(ops[unpaired_idx])
+    return (true, is_hole, unpaired_idx)
+end
+
+function collect_exact_self_energy_terms(
+        term::SQA.QTerm{A},
+        leads::Tuple,
+    )::Tuple{Vector{LeadSelfEnergyTerm{A}}, Bool} where {A}
+    se_terms = LeadSelfEnergyTerm{A}[]
+    isempty(leads) && return (se_terms, false)
+    ops = term.ops
+    isempty(ops) && return (se_terms, false)
+    if length(ops) == 1
+        op = ops[1]
+        if is_fermion_destroy(op)
+            for (alpha, lead) in enumerate(leads)
+                if op in coupling_operators(lead)
+                    push!(se_terms, LeadSelfEnergyTerm{A}(alpha, term, false))
+                end
+            end
+        elseif is_fermion_create(op)
+            ann = adjoint(op)
+            for (alpha, lead) in enumerate(leads)
+                if ann in coupling_operators(lead)
+                    push!(se_terms, LeadSelfEnergyTerm{A}(alpha, term, true))
+                end
+            end
+        end
+        return (se_terms, false)
+    end
+    return (se_terms, term_has_lead_coupling(term, leads))
+end
+
+function collect_open_terms(
+        equations::Vector{GreensEquation{A}},
+        tracked::Vector{SQA.QTerm{A}},
+    )::Vector{SQA.QTerm{A}} where {A}
+    tracked_set = Set{SQA.QTerm{A}}(tracked)
+    open_terms = SQA.QTerm{A}[]
+    seen_open = Set{SQA.QTerm{A}}()
+    for eq in equations
+        for (term, coeff) in eq.rhs_terms
+            iszero(coeff) && continue
+            if !(term in tracked_set) && !(term in seen_open)
+                push!(seen_open, term)
+                push!(open_terms, term)
+            end
+        end
+    end
+    return open_terms
+end
+
+"""
+    greens_equations(A, B, H, leads = (); order::Int = 1, statistics::Int = 0) -> GreensEquations
+
+Construct the symbolic Zubarev Green's-function equation-of-motion hierarchy for
+`⟨⟨A; B⟩⟩_ω` under Hamiltonian `H` and optional [`FermionLead`](@ref) reservoirs `leads`.
+
+Expands breadth-first up to `order >= 1` layers. Single-operator fermionic equations
+receive exact linear lead self-energies (`+Σ_α^R(ω)` for annihilation operators and
+`-Σ_α^A(-ω)` for creation operators). Composite operators that couple to any attached lead
+are flagged in `unclosed_bath_terms` rather than receiving approximate atomic-limit
+self-energies silently; apply [`close_equations`](@ref) with [`HubbardI`](@ref) or
+[`Hartree`](@ref) to close them.
+
+When `statistics == 0`, the grading sign `η` is inferred automatically (`+1` when both `A`
+and `B` have odd fermionic parity, `-1` otherwise). Pass `statistics = 1` or
+`statistics = -1` to set anticommutator or commutator grading explicitly.
+
+See also [`close_equations`](@ref), [`hierarchy_report`](@ref), [`steady_state_greens`](@ref).
+"""
+function greens_equations(
+        A,
+        B,
+        H,
+        leads = ();
+        order::Int = 1,
+        statistics::Int = 0,
+    )
+    order >= 1 || throw(ArgumentError("order must be >= 1, got $order"))
+    statistics in (-1, 0, 1) || throw(
+        ArgumentError("statistics must be -1 (bosonic), 0 (auto), or +1 (fermionic), got $statistics"),
+    )
+
+    leads_tuple = normalize_eom_leads(leads)
+    a_raw = normalize_operator_input(A)
+    b_raw = normalize_operator_input(B)
+    h_raw = normalize_hamiltonian_input(H)
+
+    zero_combined = 0 * a_raw + 0 * b_raw + 0 * h_raw
+    a_qadd = a_raw + zero_combined
+    b_qadd = b_raw + zero_combined
+    h_qadd = h_raw + zero_combined
+
+    iszero(a_qadd) && throw(ArgumentError("Left Green's-function operator A must be non-zero"))
+    length(a_qadd) == 1 || throw(
+        ArgumentError(
+            "Left Green's-function operator A must be a single operator monomial, got $(length(a_qadd)) terms",
+        ),
+    )
+    iszero(b_qadd) && throw(ArgumentError("Right Green's-function operator B must be non-zero"))
+
+    root_term, root_coeff = first(a_qadd)
+    isempty(root_term.ops) && throw(
+        ArgumentError("Left Green's-function operator A must contain at least one operator"),
+    )
+
+    eta = statistics != 0 ? statistics : infer_statistics(root_term, b_qadd)
+    return expand_greens_hierarchy(root_term, root_coeff, b_qadd, h_qadd, leads_tuple, order, eta)
+end
+
+function expand_greens_hierarchy(
+        root_term::SQA.QTerm{A},
+        root_coeff::SQA.Coeff,
+        target::SQA.QAdd{A},
+        hamiltonian::SQA.QAdd{A},
+        leads::L,
+        order::Int,
+        eta::Int,
+    )::GreensEquations{A, L, ExactClosure} where {A, L <: Tuple}
+    tracked = SQA.QTerm{A}[root_term]
+    tracked_set = Set{SQA.QTerm{A}}(tracked)
+    equations = GreensEquation{A}[]
+    unclosed_bath_terms = SQA.QTerm{A}[]
+    current_layer = SQA.QTerm{A}[root_term]
+
+    for layer in 1:order
+        next_layer = SQA.QTerm{A}[]
+        for term in current_layer
+            op_qadd = term_to_qadd(term)
+            inhomogeneous = op_qadd * target + eta * target * op_qadd
+            commutator_expr = op_qadd * hamiltonian - hamiltonian * op_qadd
+            rhs_terms = extract_rhs_pairs(commutator_expr, eta)
+            se_terms, has_unclosed_bath = collect_exact_self_energy_terms(term, leads)
+            has_unclosed_bath && push!(unclosed_bath_terms, term)
+            dropped = Pair{SQA.QTerm{A}, SQA.Coeff}[]
+            push!(equations, GreensEquation{A}(term, inhomogeneous, rhs_terms, se_terms, dropped))
+
+            if layer < order
+                for (rhs_term, _) in rhs_terms
+                    if !(rhs_term in tracked_set)
+                        push!(tracked_set, rhs_term)
+                        push!(tracked, rhs_term)
+                        push!(next_layer, rhs_term)
+                    end
+                end
+            end
+        end
+        isempty(next_layer) && break
+        current_layer = next_layer
+    end
+
+    open_terms = collect_open_terms(equations, tracked)
+    return GreensEquations{A, L, ExactClosure}(
+        target,
+        root_coeff,
+        eta,
+        order,
+        tracked,
+        equations,
+        open_terms,
+        unclosed_bath_terms,
+        leads,
+        ExactClosure(),
+    )
+end
+
+"""
+    hierarchy_report(eqs::GreensEquations) -> HierarchyReport
+
+Return a [`HierarchyReport`](@ref) summarizing closure status, equation count, open
+operator terms, unclosed composite bath couplings, self-energy insertions, and dropped
+terms of `eqs`.
+
+See also [`greens_equations`](@ref), [`close_equations`](@ref).
+"""
+function hierarchy_report(eqs::GreensEquations{A})::HierarchyReport{A} where {A}
+    n_se = 0
+    n_dropped = 0
+    for eq in eqs.equations
+        n_se += length(eq.self_energy_terms)
+        n_dropped += length(eq.dropped_terms)
+    end
+    is_closed = isempty(eqs.open_terms) && isempty(eqs.unclosed_bath_terms)
+    return HierarchyReport{A}(
+        length(eqs.equations),
+        length(eqs.open_terms),
+        length(eqs.unclosed_bath_terms),
+        is_closed,
+        eqs.statistics,
+        eqs.order,
+        closure_name(eqs.closure),
+        copy(eqs.tracked),
+        copy(eqs.open_terms),
+        copy(eqs.unclosed_bath_terms),
+        n_se,
+        n_dropped,
+    )
+end

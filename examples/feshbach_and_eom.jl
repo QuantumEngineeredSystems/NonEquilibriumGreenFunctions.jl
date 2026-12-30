@@ -32,15 +32,21 @@ lead = FermionLead(
 )
 
 # Expand the exact Zubarev hierarchy to order 2 and inspect its report.
+# The composite operator `d_dn' * d_dn * d_up` couples to the lead, so the hierarchy
+# remains open (`unclosed_bath_terms`) until an explicit closure is applied.
 eqs_open = greens_equations(d_up, d_up', H_anderson, lead; order = 2)
 rep_open = hierarchy_report(eqs_open)
-println("Order-2 Anderson hierarchy: equations = ", rep_open.n_equations, ", closed = ", rep_open.is_closed)
-
-# Close at order 1 with Hartree–Fock decoupling and at order 2 with Hubbard-I.
-eqs_hf = close_equations(
-    greens_equations(d_up, d_up', H_anderson, lead; order = 1),
-    Hartree(),
+println(
+    "Order-2 Anderson hierarchy: equations = ",
+    rep_open.n_equations,
+    ", closed = ",
+    rep_open.is_closed,
+    ", unclosed bath terms = ",
+    rep_open.n_unclosed_bath_terms,
 )
+
+# Close with Hartree-Fock decoupling (truncates to 1-operator equations) and Hubbard-I.
+eqs_hf = close_equations(eqs_open, Hartree())
 eqs_hi = close_equations(eqs_open, HubbardI())
 
 params = Dict(ε => -0.8, U => 2.0)

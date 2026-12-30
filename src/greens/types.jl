@@ -173,11 +173,13 @@ end
 """
     steady_state_greens(generator, reservoirs, method::AbstractGreensMethod; kwargs...)
     steady_state_greens(generator, method::AbstractGreensMethod; kwargs...)
+    steady_state_greens(eqs::GreensEquations; kwargs...)
 
 Compute the stationary Green's-function solution of an open quantum system described by
-`generator` (a symbolic Hamiltonian or Lindbladian) and `reservoirs` using `method`.
+`generator` and `reservoirs`, or lower a closed [`GreensEquations`](@ref) hierarchy.
 
-See also [`ExactQuadratic`](@ref), [`CaldeiraLeggettExact`](@ref), [`NambuKeldysh`](@ref).
+See also [`ExactQuadratic`](@ref), [`CaldeiraLeggettExact`](@ref), [`NambuKeldysh`](@ref),
+[`EOMGreensSolution`](@ref).
 """
 function steady_state_greens end
 
@@ -312,9 +314,12 @@ function growth_rate end
 """
     check_sum_rule(G::AbstractGreensSolution; atol = 1e-4) -> KeldyshContraction.InvariantCheckResult
 
-Verify the spectral sum rule of `G` by numerical quadrature:
+Verify the spectral sum rule of `G` by numerical quadrature.
+
 - For [`FermionQuadraticGreens`](@ref): checks
   ``\\int_{-\\infty}^{\\infty} \\frac{d\\omega}{2\\pi} A(\\omega) = I``.
+- For diagonal [`EOMGreensSolution`](@ref): checks
+  ``\\int_{-\\infty}^{\\infty} \\frac{d\\omega}{2\\pi} A(\\omega) = \\langle [A, B]_\\eta \\rangle``.
 - For [`CaldeiraLeggettGreens`](@ref): checks the f-sum rule
   ``\\frac{2 m}{\\pi} \\int_{0}^{\\infty} \\omega \\operatorname{Im} \\chi(\\omega) \\, d\\omega = 1``.
 

@@ -8,11 +8,11 @@ end
 
 static_bias_value(bias::StaticBias) = Float64(chemical_potential(bias))
 
-function equilibrium_state(G::FermionQuadraticGreens)::EquilibriumState
-    isempty(G.leads) && return EquilibriumState(false, 0.0, 0.0, Inf, "no leads attached")
-    first_lead = first(G.leads)
+function equilibrium_state(leads::Tuple)::EquilibriumState
+    isempty(leads) && return EquilibriumState(false, 0.0, 0.0, Inf, "no leads attached")
+    first_lead = first(leads)
     temp_ref = Float64(temperature(first_lead))
-    first_bias = first_lead.chemical_potential
+    first_bias = chemical_potential(first_lead)
     if !(first_bias isa StaticBias)
         return EquilibriumState(
             false,
@@ -23,7 +23,7 @@ function equilibrium_state(G::FermionQuadraticGreens)::EquilibriumState
         )
     end
     mu_ref = static_bias_value(first_bias)
-    for lead in G.leads
+    for lead in leads
         temp_k = Float64(temperature(lead))
         if !isapprox(temp_k, temp_ref; atol = 1.0e-12, rtol = 1.0e-12)
             diff_t = abs(temp_k - temp_ref)
@@ -35,7 +35,7 @@ function equilibrium_state(G::FermionQuadraticGreens)::EquilibriumState
                 "leads have unequal temperatures ($temp_ref vs $temp_k)",
             )
         end
-        bias_k = lead.chemical_potential
+        bias_k = chemical_potential(lead)
         if !(bias_k isa StaticBias)
             return EquilibriumState(
                 false,
@@ -59,6 +59,8 @@ function equilibrium_state(G::FermionQuadraticGreens)::EquilibriumState
     end
     return EquilibriumState(true, temp_ref, mu_ref, 0.0, "equilibrium")
 end
+
+equilibrium_state(G::FermionQuadraticGreens)::EquilibriumState = equilibrium_state(G.leads)
 
 function default_frequency_grid(G::FermionQuadraticGreens)
     h_scale = isempty(G.hamiltonian) ? 1.0 : Float64(norm(G.hamiltonian))
@@ -109,10 +111,13 @@ end
 """
     check_causality(G::AbstractGreensSolution; grid, atol = 1e-8) -> KeldyshContraction.InvariantCheckResult
 
-Verify retarded causality of a Green's-function solution `G`: Hermitian positive
-semidefiniteness of `A(ω)` for [`FermionQuadraticGreens`](@ref), dissipative
-`Im χ(ω) >= 0` for `ω >= 0` on [`CaldeiraLeggettGreens`](@ref), and lower-half-plane
-pole locations (`growth_rate(G) <= atol`) on [`NambuKeldyshGreens`](@ref).
+Verify retarded causality of a Green's-function solution `G`.
+
+Specifically checks:
+- Hermitian positive semidefiniteness of `A(ω)` for [`FermionQuadraticGreens`](@ref) and
+  non-negativity `A(ω) >= 0` on diagonal [`EOMGreensSolution`](@ref).
+- Dissipative positivity `Im χ(ω) >= 0` for `ω >= 0` on [`CaldeiraLeggettGreens`](@ref).
+- Lower-half-plane pole locations (`growth_rate(G) <= atol`) on [`NambuKeldyshGreens`](@ref).
 """
 function KC.check_causality(
         G::FermionQuadraticGreens;
@@ -274,9 +279,10 @@ end
 """
     check_fdt(G::AbstractGreensSolution; grid, atol = 1e-8) -> KeldyshContraction.InvariantCheckResult
 
-Verify the equilibrium fluctuation-dissipation theorem on `G`:
-`G^<(ω) = -f(ω) (G^R(ω) - G^A(ω))` for equilibrated [`FermionQuadraticGreens`](@ref) and
-`G^K(ω) = -i A(ω) coth(ω / 2T)` for [`CaldeiraLeggettGreens`](@ref).
+Verify the equilibrium fluctuation-dissipation theorem on `G`.
+
+Checks `G^<(ω) = -f(ω) (G^R(ω) - G^A(ω))` for equilibrated [`FermionQuadraticGreens`](@ref)
+and `G^K(ω) = -i A(ω) coth(ω / 2T)` for [`CaldeiraLeggettGreens`](@ref).
 """
 function KC.check_fdt(
         G::FermionQuadraticGreens;
@@ -357,8 +363,9 @@ end
 """
     check_kms(G::AbstractGreensSolution; grid, atol = 1e-8) -> KeldyshContraction.InvariantCheckResult
 
-Verify the Kubo-Martin-Schwinger detailed-balance relation on an equilibrium solution `G`:
-`G^<(ω) = -exp(-β (ω - μ)) G^>(ω)` for [`FermionQuadraticGreens`](@ref) and
+Verify the Kubo-Martin-Schwinger detailed-balance relation on an equilibrium solution `G`.
+
+Checks `G^<(ω) = -exp(-β (ω - μ)) G^>(ω)` for [`FermionQuadraticGreens`](@ref) and
 `G^<(ω) = exp(-β ω) G^>(ω)` for [`CaldeiraLeggettGreens`](@ref).
 """
 function KC.check_kms(
@@ -563,9 +570,11 @@ end
 """
     check_invariants(G::AbstractGreensSolution; kwargs...) -> KeldyshContraction.InvariantReport
 
-Run all applicable physical invariant checks (`check_causality`, [`check_sum_rule`](@ref),
-`check_conservation`, `check_fdt`, `check_kms`) for `G` and return an aggregated
+Run all applicable physical invariant checks for `G` and return a
 `KeldyshContraction.InvariantReport`.
+
+Applies to [`FermionQuadraticGreens`](@ref), [`CaldeiraLeggettGreens`](@ref),
+[`NambuKeldyshGreens`](@ref), and diagonal [`EOMGreensSolution`](@ref).
 """
 function KC.check_invariants(
         G::FermionQuadraticGreens;

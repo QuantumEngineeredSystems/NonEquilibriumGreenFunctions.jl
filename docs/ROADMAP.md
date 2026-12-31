@@ -26,7 +26,6 @@ Goal: A minimal, zero-extension, fully tested core with strict CI and quality ga
 - `propagate_greens(H, leads, tspan, ExactQuadratic(); initial = PartitionFree() | Partitioned())` returning `TransientGreens`, with time-dependent parameters and biases for `WideBand` and `LorentzianBand` leads.
 - `floquet_greens(G_periodic, leads, TienGordon() | FloquetKeldysh() | FloquetHartree())` and `pumped_charge(H_loop, leads, BrouwerPumping())`.
 - `propagate_greens(H, reservoirs, tspan, KadanoffBaym(Σ_compiled, grid))` consuming `KeldyshContraction.compile(Σ, grid::ContourGrid)` directly.
-
 - Bridge from `SecondQuantizedAlgebra` Hamiltonians to `KeldyshContraction` actions, so that one symbolic `H` drives both the quadratic and the diagrammatic solvers.
 
 ## Phase 4: Correlated Impurity Ladders

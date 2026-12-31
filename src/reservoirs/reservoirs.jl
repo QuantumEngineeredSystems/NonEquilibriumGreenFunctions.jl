@@ -29,8 +29,12 @@ fermi_distribution(ω::Real, bias::StaticBias, T::Real) = fermi_distribution(ω,
     StepBias(initial::Real, final::Real, switch_time::Real = 0.0)
     StepBias(initial::Real, final::Real; switch_time::Real = 0.0)
 
-Quenched chemical-potential bias policy equal to `initial` for `t < switch_time`
-and `final` for `t >= switch_time`.
+Quenched bias policy equal to `initial` for `t < switch_time` and `final` for
+`t >= switch_time`.
+
+The quench shifts the energies of the lead by `final - initial` and keeps the occupation of
+its states, fixed by the chemical potential `initial`. A finite band therefore moves with
+the bias, unlike under [`StaticBias`](@ref), which changes only the chemical potential.
 """
 struct StepBias{T <: Real} <: AbstractBiasPolicy
     initial::T
@@ -63,6 +67,9 @@ Time-periodic chemical-potential bias policy:
     μ(t) = offset + amplitude * cos(frequency * t + phase)
 
 with non-negative drive `frequency >= 0`.
+
+The drive shifts the energies of the lead by `μ(t) - offset` and keeps the occupation of its
+states, fixed by the chemical potential `offset`. A finite band therefore moves with the bias.
 """
 struct HarmonicBias{T <: Real} <: AbstractBiasPolicy
     offset::T

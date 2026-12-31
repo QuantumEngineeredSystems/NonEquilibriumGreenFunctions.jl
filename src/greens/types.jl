@@ -26,10 +26,12 @@ abstract type AbstractGreensSolution <: KC.AbstractSpectralModel end
 """
     ExactQuadratic() <: AbstractGreensMethod
 
-Exact steady-state solver for non-interacting quadratic fermionic Hamiltonians coupled
-to one or more [`FermionLead`](@ref) reservoirs via Landauer and Meir-Wingreen relations.
+Exact solver for non-interacting quadratic fermionic Hamiltonians coupled to one or more
+[`FermionLead`](@ref) reservoirs. Gives the steady state via Landauer and Meir-Wingreen
+relations, and the real-time evolution via [`propagate_greens`](@ref).
 
-See also [`steady_state_greens`](@ref), [`FermionQuadraticGreens`](@ref).
+See also [`steady_state_greens`](@ref), [`FermionQuadraticGreens`](@ref),
+[`TransientGreens`](@ref).
 """
 struct ExactQuadratic <: AbstractGreensMethod end
 

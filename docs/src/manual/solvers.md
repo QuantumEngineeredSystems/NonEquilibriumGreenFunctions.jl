@@ -18,6 +18,53 @@ for the exact definitions.
 | [`CaldeiraLeggettExact`](@ref) | Single harmonic `H` + [`BosonBath`](@ref) | [`CaldeiraLeggettGreens`](@ref) | `susceptibility`, `covariance` (`x2`, `p2`), `spectral_function` |
 | [`NambuKeldysh`](@ref) | Quadratic bosonic `Lindbladian` | [`NambuKeldyshGreens`](@ref) | `growth_rate`, `covariance`, `occupation`, Nambu `retarded`/`keldysh` |
 
+## Real-time transients with `ExactQuadratic`
+
+[`propagate_greens`](@ref) takes the same Hamiltonian and leads as
+[`steady_state_greens`](@ref), plus a time span. Values in `parameter` may be functions of
+time, and leads may carry a [`StepBias`](@ref) or [`HarmonicBias`](@ref):
+
+```@example transients
+using CairoMakie
+using NonEquilibriumGreenFunctions
+
+d = FermionDestroy(FermionSpace(:dot), :d)
+@variables ε::Real
+H = ε * d' * d
+band = LorentzianBand(0.25, 4.0)
+left = FermionLead(:left, d, band; temperature = 0.1, chemical_potential = StepBias(0.0, 0.7))
+right = FermionLead(:right, d, band; temperature = 0.1, chemical_potential = 0.0)
+
+G = propagate_greens(H, (left, right), (-5.0, 40.0), ExactQuadratic(); parameter = Dict(ε => 0.1))
+
+ts = range(-5.0, 40.0; length = 400)
+fig = Figure(; size = (740, 300))
+ax = Axis(fig[1, 1]; xlabel = "t", ylabel = "Particle current", title = "Response to a bias quench at t = 0")
+lines!(ax, ts, [particle_current(G, left, t) for t in ts]; color = "#4063D8", linewidth = 2.2, label = "left")
+lines!(ax, ts, [particle_current(G, right, t) for t in ts]; color = "#CB3C33", linewidth = 2.0, linestyle = :dash, label = "right")
+axislegend(ax; position = :rt, framevisible = false)
+fig
+```
+
+The evolution starts from the stationary state of the coupled system ([`PartitionFree`](@ref))
+or from an empty system whose coupling is switched on at the start ([`Partitioned`](@ref)).
+
+A time-dependent bias shifts the energies of the lead and keeps the occupation of its states.
+A finite band therefore moves with the bias, so the long-time limit of the quench above is the
+steady state of a left lead with chemical potential `0.7` and a band centered at `0.7`:
+
+```@example transients
+shifted = FermionLead(:left, d, LorentzianBand(0.25, 4.0; center = 0.7); temperature = 0.1, chemical_potential = 0.7)
+steady = steady_state_greens(H, (shifted, right), ExactQuadratic(); parameter = Dict(ε => 0.1))
+(transient = particle_current(G, left, 40.0), steady = particle_current(steady, shifted))
+```
+
+Correlation functions take two times, for example `lesser(G, d, t, t′)`.
+
+The method is exact. A [`LorentzianBand`](@ref) lead is one pseudomode attached to a flat
+bath, and a pole expansion of the Fermi function turns the memory of every flat bath into a
+closed set of linear equations of motion.
+
 ## Comparing Caldeira–Leggett coupling frames
 
 The three [`BosonBath`](@ref) coupling frames share the exact same harmonic Hamiltonian and
@@ -90,7 +137,12 @@ NambuKeldysh
 FermionQuadraticGreens
 CaldeiraLeggettGreens
 NambuKeldyshGreens
+TransientGreens
 steady_state_greens
+propagate_greens
+AbstractInitialState
+PartitionFree
+Partitioned
 ```
 
 ## Green's-function components and observables

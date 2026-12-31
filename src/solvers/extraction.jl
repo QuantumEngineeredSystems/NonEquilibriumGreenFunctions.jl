@@ -139,6 +139,37 @@ function extract_quadratic_fermion_matrix(
         check_hermitian::Bool = true,
     )::Matrix{ComplexF64}
     n = length(operators)
+    h = zeros(ComplexF64, n, n)
+    entries = quadratic_fermion_entries(
+        ComplexF64, coeff -> evaluate_numeric_coeff(coeff, parameter), H, operators, parameter
+    )
+    for (i, j, c) in entries
+        h[i, j] += c
+    end
+
+    if check_hermitian
+        herm_err = norm(h - adjoint(h))
+        scale = max(1.0, norm(h))
+        herm_err <= 1.0e-10 * scale || throw(
+            ArgumentError(
+                "Extracted fermionic single-particle Hamiltonian is not Hermitian (||h - h'|| = $herm_err)",
+            ),
+        )
+        return 0.5 .* (h .+ Matrix(adjoint(h)))
+    end
+    return h
+end
+
+# Matrix entries `(i, j, coefficient)` of a quadratic Hamiltonian, with each symbolic
+# coefficient mapped to type `C` through `convert_coefficient`.
+function quadratic_fermion_entries(
+        ::Type{C},
+        convert_coefficient::F,
+        H,
+        operators::Union{Tuple, AbstractVector},
+        parameter,
+    ) where {C, F}
+    n = length(operators)
     n >= 1 || throw(ArgumentError("Fermionic operator basis must be non-empty"))
     destroy_idx = Dict{SQA.Op, Int}()
     create_idx = Dict{SQA.Op, Int}()
@@ -153,9 +184,10 @@ function extract_quadratic_fermion_matrix(
         create_idx[adjoint(op)] = i
     end
 
+    entries = Tuple{Int, Int, C}[]
     if H isa Number
-        evaluate_numeric_coeff(H, parameter)
-        return zeros(ComplexF64, n, n)
+        convert_coefficient(SQA.Coeff(H))
+        return entries
     end
     H isa SQA.Op && throw(
         ArgumentError("ExactQuadratic requires a quadratic Hamiltonian; found linear term `$H`"),
@@ -165,10 +197,8 @@ function extract_quadratic_fermion_matrix(
     )
 
     H_sub = substitute_expression(H, parameter)
-    h = zeros(ComplexF64, n, n)
-
     for (term, coeff) in H_sub
-        c = evaluate_numeric_coeff(coeff, parameter)
+        c = convert_coefficient(coeff)
         iszero(c) && continue
         ops = term.ops
         deg = length(ops)
@@ -193,7 +223,7 @@ function extract_quadratic_fermion_matrix(
             (i == 0 || j == 0) && throw(
                 ArgumentError("Operator product `$ops` contains operators outside the basis `$operators`"),
             )
-            h[i, j] += c
+            push!(entries, (i, j, c))
         elseif is_fermion_destroy(op1) && is_fermion_create(op2)
             j = get(destroy_idx, op1, 0)
             i = get(create_idx, op2, 0)
@@ -201,7 +231,7 @@ function extract_quadratic_fermion_matrix(
                 ArgumentError("Operator product `$ops` contains operators outside the basis `$operators`"),
             )
             # Cross-site canonical sorting swaps c_i' * c_j into -c_j * c_i' for odd fermions.
-            h[i, j] -= c
+            push!(entries, (i, j, -c))
         elseif (is_fermion_create(op1) && is_fermion_create(op2)) ||
                 (is_fermion_destroy(op1) && is_fermion_destroy(op2))
             throw(
@@ -218,17 +248,7 @@ function extract_quadratic_fermion_matrix(
         end
     end
 
-    if check_hermitian
-        herm_err = norm(h - adjoint(h))
-        scale = max(1.0, norm(h))
-        herm_err <= 1.0e-10 * scale || throw(
-            ArgumentError(
-                "Extracted fermionic single-particle Hamiltonian is not Hermitian (||h - h'|| = $herm_err)",
-            ),
-        )
-        return 0.5 .* (h .+ Matrix(adjoint(h)))
-    end
-    return h
+    return entries
 end
 
 function verify_hermitian_expression(H_sub::SQA.QAdd, parameter, scale::Float64)

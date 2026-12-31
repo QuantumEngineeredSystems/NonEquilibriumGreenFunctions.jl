@@ -23,13 +23,17 @@ Goal: A minimal, zero-extension, fully tested core with strict CI and quality ga
 - `feshbach_resolvent(generator, kept; elimination = ReplicaFirst() | SidebandFirst() | ExactSchur())` with `value_and_derivative`, `retarded`, `poles`, `certified_poles`, `residue`, and Fisher-Lee `scattering_matrix`.
 
 ## Phase 3: Transients, Floquet-Keldysh, and Compiled 2PI Kadanoff-Baym
-- `propagate_greens(H_t, leads, tspan, TimeDependentLandauer(); initial = PartitionFree() | Partitioned())` with automatic `LorentzianBand` pseudomode embedding.
+- `propagate_greens(H, leads, tspan, ExactQuadratic(); initial = PartitionFree() | Partitioned())` returning `TransientGreens`, with time-dependent parameters and biases for `WideBand` and `LorentzianBand` leads.
 - `floquet_greens(G_periodic, leads, TienGordon() | FloquetKeldysh() | FloquetHartree())` and `pumped_charge(H_loop, leads, BrouwerPumping())`.
 - `propagate_greens(H, reservoirs, tspan, KadanoffBaym(Σ_compiled, grid))` consuming `KeldyshContraction.compile(Σ, grid::ContourGrid)` directly.
 
+- Bridge from `SecondQuantizedAlgebra` Hamiltonians to `KeldyshContraction` actions, so that one symbolic `H` drives both the quadratic and the diagrammatic solvers.
+
 ## Phase 4: Correlated Impurity Ladders
+- Exact referees first: `ExactDiagonalization()` (using `DiscreteBath`) for fermionic impurities and `DrummondWallsExact()` for the driven-dissipative Kerr mode.
 - `Hartree()`, `HubbardI()`, `KeldyshPT2()`, `Lacroix(; lesser = EquilibriumKMS() | NgAnsatz())`, `Lavagna(...)`, `KotliarRuckenstein()`, `GaussianRPA()`, and unified fermionic/bosonic `NCA()` / `OCA(; poles)`.
 - Method-ladder registry (`ladder`, `compare_ladder`) benchmarking every rung against controlled referees.
+- `check_friedel_sum_rule(G)` alongside the existing invariant verifiers.
 
 ## Phase 5: Package Extensions & Upstream Graduations
 - Thin weak-dependency extensions (zero fake facades):

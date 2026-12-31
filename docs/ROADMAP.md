@@ -2,6 +2,25 @@
 
 We build in small, self-contained phases: establish a clean, type-stable core first, add package extensions once the core contracts are solid, and upstream reusable pieces (`FermionAlgebra` to `SecondQuantizedAlgebra.jl`, shared reservoir/verb protocols to `QuestBase.jl`, dissipative bath hooks to `PathIntegralMonteCarlo.jl`) one by one.
 
+## Scope
+This package covers the physics that belongs to non-equilibrium Green's functions, and each solver is cross-checked against an independent calculation before we call it done. A feature that another package already owns is reached through that package, and a special case is covered by the general solver.
+
+In scope, by phase below:
+- Quadratic fermions: steady state, coherent transport, transients, and Floquet driving (Phase 3).
+- The Anderson impurity ladder with exact referees (Phase 4).
+- Fluctuations around driven bosonic orbits (Phase 5).
+
+Out of scope here, with the owner:
+- Cumulant and mean-field moment closures: `QuantumCumulants.jl`.
+- Rotating frames and rotating-wave approximations: `SecondQuantizedAlgebra.jl`.
+- Truncated Fock-space steady states: `QuantumToolbox.jl`.
+- Hierarchical equations of motion: `HierarchicalEOM.jl` through an extension, with no native solver.
+- Harmonic balance, continuation, and root finding for driven oscillators: `HarmonicBalance.jl` and `HomotopyContinuation.jl`.
+- Time-convolutionless and Redfield master equations: `PerturbativeMasterEquations.jl`.
+- Imaginary-time Monte Carlo: `PathIntegralMonteCarlo.jl`.
+- Classical stochastic sampling: not planned.
+- Types for individual models: replaced by symbolic Hamiltonians.
+
 ## Phase 1: Clean Base Core (Shipped)
 Goal: A minimal, zero-extension, fully tested core with strict CI and quality gates (`Aqua`, `ExplicitImports`, `CheckConcreteStructs`, `JET`, `Runic`, `typos`).
 
@@ -24,6 +43,13 @@ Goal: A minimal, zero-extension, fully tested core with strict CI and quality ga
 
 ## Phase 3: Transients, Floquet-Keldysh, and Compiled 2PI Kadanoff-Baym
 - `propagate_greens(H, leads, tspan, ExactQuadratic(); initial = PartitionFree() | Partitioned())` returning `TransientGreens`, with time-dependent parameters and biases for `WideBand` and `LorentzianBand` leads.
+  - Zero temperature, by replacing the Fermi poles with a quadrature along the imaginary energy axis and stepping the fast memory terms exactly.
+  - Starting occupation of orbitals that are decoupled from every lead.
+- Coherent transport for quadratic fermions:
+  - Coupling vectors and matrices on `FermionLead`, so that one lead channel can couple several orbitals coherently. This covers spin-polarized leads and changes every solver that reads a lead, so its API is settled first.
+  - Semi-infinite leads from their surface Green's function (chain and periodic leads).
+  - `transmission_eigenvalues`, shot noise and Fano factor, linear conductance, and thermoelectric coefficients.
+  - Bound-state detection and occupation in the steady state.
 - `floquet_greens(G_periodic, leads, TienGordon() | FloquetKeldysh() | FloquetHartree())` and `pumped_charge(H_loop, leads, BrouwerPumping())`.
 - `propagate_greens(H, reservoirs, tspan, KadanoffBaym(Σ_compiled, grid))` consuming `KeldyshContraction.compile(Σ, grid::ContourGrid)` directly.
 - Bridge from `SecondQuantizedAlgebra` Hamiltonians to `KeldyshContraction` actions, so that one symbolic `H` drives both the quadratic and the diagrammatic solvers.

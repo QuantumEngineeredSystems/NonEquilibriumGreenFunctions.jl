@@ -33,6 +33,12 @@ using NonEquilibriumGreenFunctions
         end
         @test occupation(G, d, 0.0) == 0.0
 
+        filled = propagate_greens(
+            H, (left, right), (0.0, 10.0), method; initial = Partitioned(d => 0.7), parameter = Dict(ε => level)
+        )
+        @test occupation(filled, d, 0.0) == 0.7
+        @test occupation(filled, d, 3.0) ≈ occupation(G, d, 3.0) + 0.7 * exp(-3.0 * gamma) atol = 1.0e-7
+
         steady = steady_state_greens(H, (left, right), method; parameter = Dict(ε => level))
         @test occupation(G, d, 40.0) ≈ occupation(steady, d) atol = 1.0e-6
         @test particle_current(G, left, 40.0) ≈ particle_current(steady, left) atol = 1.0e-6
@@ -147,6 +153,9 @@ using NonEquilibriumGreenFunctions
             Δ * d' * d, lead(WideBand(0.3)), (0.0, 1.0), method; parameter = Dict(Δ => t -> 1.0im)
         )
         @test_throws Exception propagate_greens(H, lead(WideBand(0.3)), (0.0, 1.0), method)
+        @test_throws ArgumentError Partitioned(d => 1.2)
+        other = FermionDestroy(h, :other)
+        @test_throws ArgumentError solve_level(lead(WideBand(0.3)); initial = Partitioned(other => 0.5))
         G = solve_level(lead(WideBand(0.3)))
         @test_throws ArgumentError occupation(G, d, 2.0)
         @test_throws ArgumentError particle_current(G, lead(WideBand(0.4)), 0.5)

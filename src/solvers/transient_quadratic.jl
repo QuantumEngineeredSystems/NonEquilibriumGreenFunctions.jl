@@ -29,14 +29,23 @@ See also [`Partitioned`](@ref), [`propagate_greens`](@ref).
 struct PartitionFree <: AbstractInitialState end
 
 """
-    Partitioned() <: AbstractInitialState
+    Partitioned(occupations::Pair...) <: AbstractInitialState
 
-Start from an empty system and decoupled leads in equilibrium, and switch the coupling on at
-the start of the time span.
+Start from decoupled system and leads, with the leads in equilibrium, and switch the coupling
+on at the start of the time span. Each pair `op => n` sets the initial occupation `0 <= n <= 1`
+of a system orbital. Orbitals that are not listed start empty.
 
 See also [`PartitionFree`](@ref), [`propagate_greens`](@ref).
 """
-struct Partitioned <: AbstractInitialState end
+struct Partitioned{O <: Tuple} <: AbstractInitialState
+    occupations::O
+    function Partitioned(occupations::Pair{<:SQA.Op, <:Real}...)
+        for (op, n) in occupations
+            0 <= n <= 1 || throw(ArgumentError("Occupation of `$op` must lie in [0, 1], got $n"))
+        end
+        return new{typeof(occupations)}(occupations)
+    end
+end
 
 """
     propagate_greens(H, leads, tspan, ::ExactQuadratic; initial = PartitionFree(),
@@ -293,7 +302,7 @@ function add_bath_source!(dρ, model::TransientModel, z)
     return dρ
 end
 
-function initial_state(model::TransientModel, t_start::Float64, ::PartitionFree)
+function initial_state(model::TransientModel, operators, t_start::Float64, ::PartitionFree)
     for lead in model.leads, t_switch in switch_times(chemical_potential(lead))
         t_switch >= t_start || throw(
             ArgumentError(
@@ -322,10 +331,14 @@ function initial_state(model::TransientModel, t_start::Float64, ::PartitionFree)
     return state
 end
 
-function initial_state(model::TransientModel, ::Float64, ::Partitioned)
+function initial_state(model::TransientModel, operators, ::Float64, initial::Partitioned)
     n = size(model.hamiltonian.static, 1)
     columns = memory_columns(model)
     state = zeros(ComplexF64, n, last(last(columns)))
+    for (op, occupied) in initial.occupations
+        j = find_operator_index(operators, op)
+        state[j, j] = occupied
+    end
     for (b, bath) in enumerate(model.baths)
         j = bath.orbital
         j > model.system_size || continue
@@ -400,7 +413,7 @@ function propagate_greens(
     operators = discover_fermion_operators(H, leads_tuple, first(split_parameters(parameter)))
     model = build_transient_model(H, operators, leads_tuple, parameter, t_start)
 
-    state = initial_state(model, t_start, initial)
+    state = initial_state(model, operators, t_start, initial)
     columns = memory_columns(model)
     boundaries = segment_boundaries(leads_tuple, t_start, t_stop)
     function solve_segment(start, k)

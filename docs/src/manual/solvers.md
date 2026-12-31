@@ -47,9 +47,11 @@ fig
 ```
 
 The evolution starts from the stationary state of the coupled system ([`PartitionFree`](@ref))
-or from an empty system whose coupling is switched on at the start ([`Partitioned`](@ref)).
+or from a decoupled system whose coupling is switched on at the start ([`Partitioned`](@ref)).
+The decoupled system is empty unless occupations are given, as in `Partitioned(d => 1.0)`.
 
-A time-dependent bias shifts the energies of the lead and keeps the occupation of its states.
+A time-dependent bias shifts the energies of the lead and keeps the occupation of its states
+[Jauho1994](@cite).
 A finite band therefore moves with the bias, so the long-time limit of the quench above is the
 steady state of a left lead with chemical potential `0.7` and a band centered at `0.7`:
 
@@ -63,7 +65,9 @@ Correlation functions take two times, for example `lesser(G, d, t, t′)`.
 
 The method is exact. A [`LorentzianBand`](@ref) lead is one pseudomode attached to a flat
 bath, and a pole expansion of the Fermi function turns the memory of every flat bath into a
-closed set of linear equations of motion.
+closed set of linear equations of motion [Croy2009](@cite). For flat baths the same
+equations follow from the time-dependent Landauer-Büttiker approach
+[Tuovinen2014, Ridley2015](@cite).
 
 ## Comparing Caldeira–Leggett coupling frames
 

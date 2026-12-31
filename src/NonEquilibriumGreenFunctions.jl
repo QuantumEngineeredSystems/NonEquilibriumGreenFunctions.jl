@@ -28,15 +28,18 @@ using LinearAlgebra:
     Hermitian,
     I,
     SingularException,
+    SymTridiagonal,
     eigen,
     eigmin,
     eigvals,
     issuccess,
     lu,
+    mul!,
     norm,
     svdvals,
     sylvester,
     tr
+using OrdinaryDiffEqTsit5: ODEProblem, Tsit5, solve
 using PrecompileTools: @compile_workload, @setup_workload
 using QuadGK: quadgk
 
@@ -99,7 +102,12 @@ export AbstractGreensMethod,
     FermionQuadraticGreens,
     CaldeiraLeggettGreens,
     NambuKeldyshGreens,
+    TransientGreens,
+    AbstractInitialState,
+    PartitionFree,
+    Partitioned,
     steady_state_greens,
+    propagate_greens,
     retarded,
     advanced,
     lesser,
@@ -167,6 +175,7 @@ include("greens/types.jl")
 include("greens/invariants.jl")
 include("solvers/extraction.jl")
 include("solvers/exact_quadratic.jl")
+include("solvers/transient_quadratic.jl")
 include("solvers/caldeira_leggett.jl")
 include("solvers/nambu_keldysh.jl")
 include("symbolic/eom_hierarchy.jl")
